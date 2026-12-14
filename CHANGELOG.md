@@ -2,6 +2,21 @@
 
 All notable changes to `d1-anon-comments` are documented in this file.
 
+## [1.1.0] - 2026-12-14
+
+### Changed
+- **3-Second Product Onboarding Redesign (`docs/index.html`, `scripts/build-demo.mjs`, `src/demo/workbench.ts`):**
+  - Replaced first-screen raw SQL telemetry with a clear EN/ZH 3-second value proposition banner (*"Drop-in zero-login anonymous comments & likes for Astro / static blogs on Cloudflare D1 Free Tier — 3-step deploy"* / *"5 分钟给 Astro 静态博客加上零登录匿名评论与点赞（Cloudflare D1 免费版直出）"*), paired with the 3-step deploy cheat sheet (`1. wrangler d1 migrations apply`, `2. deploy Cloudflare Pages Function`, `3. drop <AnonComments /> into Astro`), interactive comment widget, and front-and-center **Owner Moderation Drawer** entry & queue preview.
+  - Moved low-level `Worker env.DB.batch` SQL trace & schema telemetry to a dedicated **Developer SQL & Batch Telemetry** / **开发者 SQL 与批处理遥测** tab alongside **Free-Tier Capacity Calculator** / **免费额度测算**.
+  - Added an architectural cross-link callout pointing mid/large-scale UGC moderation needs to [`comment-101-engine`](https://github.com/Liyuk/comment-101-engine).
+- **Full ZH/EN Bilingual Interactive UI (`src/demo/i18n.ts`, `packages/web/d1-anon-comments.ts`):**
+  - Added `EN | 中文` segmented toggle synchronized with `?lang=en|zh` URL state. Every header, tab, button, placeholder, badge, capacity warning, telemetry label, and moderation drawer control renders in pure English (`?lang=en`) or pure idiomatic Chinese (`?lang=zh`) with zero mixed-language UI chrome.
+  - Localized fallback error strings and `aria-label` in `<d1-anon-comments>` / `<d1-article-like>`, plus CSS variable dark-mode theming for `<d1-article-like>`.
+
+### Added
+- **Bilingual Parity & Onboarding Tests (`tests/demo-i18n.test.ts`):** Automated checks verifying EN/ZH key parity, absence of CJK leakage in EN UI chrome, localized ZH capacity quota warnings, and first-screen layout separation.
+- **Astro Ecosystem Promotion Playbook (`README.md`, `README.zh-CN.md`):** Documented launch roadmap tracking [Issue #1](https://github.com/Liyuk/d1-anon-comments/issues/1).
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

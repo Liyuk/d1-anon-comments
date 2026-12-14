@@ -14,7 +14,7 @@ const HTML = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <script>window.__D1_ANON_DEFER_REGISTER__ = true;</script>
-  <title>d1-anon-comments — Interactive Workers + D1 Workbench & Free-Tier Calculator</title>
+  <title>d1-anon-comments — Zero-Login Astro &amp; Static Blog Comments on Cloudflare D1</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -61,13 +61,15 @@ const HTML = `<!doctype html>
       color: var(--ink);
       line-height: 1.5;
     }
+    a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    a:hover { opacity: 0.85; }
     .topbar {
       position: sticky;
       top: 0;
       z-index: 30;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 10px 20px;
+      padding: 8px 20px;
     }
     .topbar-inner {
       max-width: 1380px;
@@ -76,23 +78,23 @@ const HTML = `<!doctype html>
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-wrap: wrap;
     }
     .brand-title {
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 800;
       letter-spacing: -0.02em;
     }
     .seed-pill {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
       background: var(--accent-soft);
       color: var(--accent);
@@ -101,7 +103,8 @@ const HTML = `<!doctype html>
     .nav-tabs {
       display: flex;
       align-items: center;
-      gap: 4px;
+      flex-wrap: wrap;
+      gap: 3px;
       background: var(--surface-2);
       padding: 3px;
       border-radius: 9px;
@@ -112,11 +115,12 @@ const HTML = `<!doctype html>
       background: transparent;
       color: var(--muted);
       font: inherit;
-      font-size: 0.8rem;
+      font-size: 0.77rem;
       font-weight: 600;
-      padding: 5px 11px;
+      padding: 5px 9px;
       border-radius: 7px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .tab-btn.active {
       background: var(--surface);
@@ -129,6 +133,31 @@ const HTML = `<!doctype html>
       align-items: center;
       gap: 6px;
     }
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -137,11 +166,12 @@ const HTML = `<!doctype html>
       background: var(--surface);
       color: var(--ink);
       font: inherit;
-      font-size: 0.79rem;
+      font-size: 0.77rem;
       font-weight: 600;
-      padding: 5px 10px;
+      padding: 5px 9px;
       border-radius: 8px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .btn:hover:not(:disabled) { border-color: var(--accent); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -172,19 +202,114 @@ const HTML = `<!doctype html>
     .container {
       max-width: 1380px;
       margin: 0 auto;
-      padding: 16px 20px 36px;
-    }
-    .grid-main {
-      display: grid;
-      grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
-      gap: 18px;
-      align-items: start;
+      padding: 14px 20px 36px;
     }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 18px;
+      padding: 15px 17px;
+    }
+    /* Hero 3-Second Product Onboarding Banner */
+    .hero-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 11px;
+    }
+    .hero-copy {
+      flex: 1 1 560px;
+    }
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .hero-headline {
+      margin: 0 0 5px;
+      font-size: 1.28rem;
+      line-height: 1.26;
+      letter-spacing: -0.02em;
+      font-weight: 800;
+    }
+    .hero-subheadline {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    .steps-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .step-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .step-cmd {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+    .step-desc {
+      margin: 0;
+      font-size: 0.77rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .cross-link-callout {
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border-left: 3px solid var(--accent);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .cross-link-callout a {
+      font-weight: 700;
+    }
+    /* Main Interactive Grid */
+    .grid-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.48fr) minmax(320px, 1fr);
+      gap: 18px;
+      align-items: start;
     }
     .article-eyebrow {
       display: flex;
@@ -206,22 +331,14 @@ const HTML = `<!doctype html>
     }
     .article-title {
       margin: 0 0 4px;
-      font-size: 1.32rem;
-      line-height: 1.28;
-      letter-spacing: -0.02em;
+      font-size: 1.18rem;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
     }
     .article-subtitle {
       margin: 0 0 10px;
       color: var(--muted);
-      font-size: 0.86rem;
-    }
-    .article-excerpt {
-      padding: 9px 12px;
-      border-left: 3px solid var(--accent);
-      background: var(--surface-2);
-      border-radius: 0 8px 8px 0;
-      font-size: 0.82rem;
-      margin-bottom: 10px;
+      font-size: 0.84rem;
     }
     .like-bar {
       display: flex;
@@ -229,9 +346,55 @@ const HTML = `<!doctype html>
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 8px;
-      padding: 6px 0 10px;
+      padding: 8px 0 10px;
       margin-bottom: 10px;
+      border-top: 1px dashed var(--border);
       border-bottom: 1px dashed var(--border);
+    }
+    /* Right Controls & Owner Moderation Summary Card */
+    .control-group {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 11px 13px;
+      margin-bottom: 12px;
+    }
+    .control-group-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin: 0 0 6px;
+    }
+    .mod-preview-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .mod-preview-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.77rem;
+    }
+    .guarantees-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.79rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    /* Telemetry Tab */
+    .telemetry-header {
+      margin-bottom: 14px;
+    }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+      gap: 18px;
+      align-items: start;
     }
     .kpi-grid {
       display: grid;
@@ -258,7 +421,7 @@ const HTML = `<!doctype html>
     }
     .section-title {
       margin: 0 0 8px;
-      font-size: 0.92rem;
+      font-size: 0.94rem;
       font-weight: 700;
     }
     .key-box {
@@ -485,7 +648,7 @@ const HTML = `<!doctype html>
       margin-bottom: 14px;
     }
     @media (max-width: 980px) {
-      .grid-main, .cap-grid, .compare-cards, .savings-banner {
+      .steps-grid, .grid-main, .telemetry-grid, .cap-grid, .compare-cards, .savings-banner {
         grid-template-columns: 1fr;
       }
     }
@@ -495,172 +658,237 @@ const HTML = `<!doctype html>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-title">d1-anon-comments</span>
-        <span class="seed-pill">Seed = 20261214</span>
-        <span class="mini-pill">Cloudflare Workers + D1 · 1V Batching</span>
+        <span class="brand-title" id="brand-title">d1-anon-comments</span>
+        <span class="seed-pill" id="seed-pill">v1.1.0 · Seed = 20261214</span>
       </div>
 
-      <nav class="nav-tabs" aria-label="Workbench Views">
-        <button type="button" class="tab-btn active" id="tab-btn-thread">Live Thread &amp; Widget</button>
+      <nav class="nav-tabs" id="nav-tabs" aria-label="Workbench Views">
+        <button type="button" class="tab-btn active" id="tab-btn-thread">Live Demo &amp; Quickstart</button>
         <button type="button" class="tab-btn" id="tab-btn-capacity">Free-Tier Capacity Calculator</button>
+        <button type="button" class="tab-btn" id="tab-btn-telemetry">Developer SQL &amp; Batch Telemetry</button>
       </nav>
 
       <div class="controls">
         <button type="button" class="btn btn-primary" id="open-moderation-btn">
-          Owner Moderation <span class="badge" id="pending-count-badge">2</span>
+          <span id="open-moderation-label">Owner Moderation</span>
+          <span class="badge" id="pending-count-badge">2</span>
         </button>
-        <button type="button" class="btn" id="route-toggle-btn">Locale Route: /writing/...</button>
-        <button type="button" class="btn" id="mail-toggle-btn">Reader Mail: Resend (Opt-In)</button>
-        <button type="button" class="btn" id="theme-toggle-btn">Theme: Light</button>
+        <div class="lang-switch" id="lang-switch-group" role="group" aria-label="Interface Language">
+          <button type="button" class="lang-btn active" id="lang-btn-en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" id="lang-btn-zh" aria-pressed="false">中文</button>
+        </div>
+        <button type="button" class="btn" id="theme-toggle-btn">Light</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- TAB 1: LIVE THREAD & WIDGET -->
-    <section id="panel-thread" class="grid-main">
-      <div class="card">
-        <div class="article-eyebrow">
-          <span>Static Astro Post Preview</span>
-          <span class="mono-chip" id="article-path-badge">/writing/2026/10/comments-and-likes-for-a-static-blog/</span>
-        </div>
-        <h1 class="article-title" id="demo-post-title">用 AI 做匿名评论 MVP：先想清楚，再让它实现</h1>
-        <p class="article-subtitle" id="demo-post-subtitle">
-          中文主路由与 /en/ 路由规范化为同一个 article_key，共用一套 D1 评论与点赞数据。
-        </p>
-
-        <div class="article-excerpt">
-          <strong>Architectural contract:</strong> Zero OAuth, plain-text <code>textContent</code> rendering,
-          <code>pending &rarr; approved</code> moderation gate, single <code>env.DB.batch([...])</code>
-          hydration (<code>1V</code>), salted IP-hash rate limits, and optional reader reply notices with
-          HMAC-SHA256 unsubscribe.
-        </div>
-
-        <div class="like-bar">
-          <span class="muted-sm">
-            Standalone <code>&lt;d1-article-like&gt;</code> syncs via <code>d1-anon:hydrated</code> (0 extra reads):
-          </span>
-          <d1-article-like
-            api-base=""
-            article-key="/writing/2026/10/comments-and-likes-for-a-static-blog/"
-            locales="en"
-          ></d1-article-like>
+    <!-- TAB 1: LIVE DEMO & 3-SECOND ONBOARDING -->
+    <section id="panel-thread">
+      <div class="hero-banner">
+        <div class="hero-top">
+          <div class="hero-copy">
+            <span class="hero-eyebrow" id="hero-eyebrow">Zero-SSR · Zero-Login · Cloudflare D1 Free Tier</span>
+            <h1 class="hero-headline" id="hero-headline">
+              Drop-in zero-login anonymous comments &amp; likes for Astro / static blogs on Cloudflare D1 Free Tier — 3-step deploy
+            </h1>
+            <p class="hero-subheadline" id="hero-subheadline">
+              Zero runtime dependencies (~8.5 KB gzipped Web Component), plain-text XSS-safe rendering, single-batch 1V hydration, and $0 owner email alerts.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary" id="hero-moderation-btn">
+              <span id="hero-moderation-label">Open Owner Moderation Drawer</span>
+              <span class="badge" id="hero-pending-badge">2</span>
+            </button>
+            <button type="button" class="btn" id="hero-capacity-btn">Free-Tier Capacity Calculator</button>
+            <button type="button" class="btn" id="hero-telemetry-btn">Developer SQL Telemetry</button>
+          </div>
         </div>
 
-        <d1-anon-comments
-          id="live-comment-widget"
-          api-base=""
-          article-key="/writing/2026/10/comments-and-likes-for-a-static-blog/"
-          locales="en"
-          lang="zh-CN"
-          eager="true"
-        ></d1-anon-comments>
+        <h2 class="steps-label" id="steps-title">3-Step Deploy Cheat Sheet</h2>
+        <div class="steps-grid">
+          <div class="step-card">
+            <code class="step-cmd" id="step-1-cmd">1. wrangler d1 migrations apply</code>
+            <p class="step-desc" id="step-1-desc">
+              Create comments, likes, rate_limits &amp; reply_notices tables with 3 composite indexes.
+            </p>
+          </div>
+          <div class="step-card">
+            <code class="step-cmd" id="step-2-cmd">2. deploy Cloudflare Pages Function</code>
+            <p class="step-desc" id="step-2-desc">
+              Expose /api/comments, /api/likes &amp; /api/admin/* with D1 + free send_email binding.
+            </p>
+          </div>
+          <div class="step-card">
+            <code class="step-cmd" id="step-3-cmd">3. drop &lt;AnonComments /&gt; into Astro</code>
+            <p class="step-desc" id="step-3-desc">
+              Works in output: 'static' Astro builds, GitHub Pages, or any static HTML page.
+            </p>
+          </div>
+        </div>
+
+        <div class="cross-link-callout">
+          <span id="cross-link-prefix">Need mid/large-scale UGC moderation, dual-zone lexicons, and Search/AI retraction architecture? See </span><a id="cross-link-name" href="https://github.com/Liyuk/comment-101-engine" target="_blank" rel="noopener noreferrer">comment-101-engine</a><span id="cross-link-suffix">.</span>
+        </div>
       </div>
 
-      <aside class="card" aria-label="Worker Telemetry & SQL Inspector">
-        <h2 class="section-title">Worker <code>env.DB.batch</code> &amp; Schema Telemetry</h2>
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-label">DB.batch Calls (1V Reads)</div>
-            <div class="kpi-val" id="kpi-batch-calls">0</div>
+      <div class="grid-main">
+        <div class="card">
+          <div class="article-eyebrow">
+            <span id="post-eyebrow">Static Astro Post Preview</span>
+            <span class="mono-chip" id="article-path-badge">/en/writing/2026/10/comments-and-likes-for-a-static-blog/</span>
           </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Statements Executed</div>
-            <div class="kpi-val" id="kpi-stmts">0</div>
+          <h2 class="article-title" id="demo-post-title">
+            Building an Anonymous Comments MVP with AI: Think It Through, Then Build It
+          </h2>
+          <p class="article-subtitle" id="demo-post-subtitle">
+            Both /writing/... and /en/writing/... normalize to one canonical article_key, sharing the same D1 discussion and likes.
+          </p>
+
+          <div class="like-bar">
+            <span class="muted-sm" id="like-bar-lead">
+              Standalone &lt;d1-article-like&gt; syncs via d1-anon:hydrated (0 extra reads):
+            </span>
+            <d1-article-like
+              id="live-article-like"
+              api-base=""
+              article-key="/en/writing/2026/10/comments-and-likes-for-a-static-blog/"
+              locales="en"
+              lang="en"
+            ></d1-article-like>
           </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Approved / Pending</div>
-            <div class="kpi-val" id="kpi-approved-pending">0 / 0</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">IP Hash Limits (hr / min)</div>
-            <div class="kpi-val" id="kpi-rate-status">0/5c · 0/5l</div>
-          </div>
+
+          <d1-anon-comments
+            id="live-comment-widget"
+            api-base=""
+            article-key="/en/writing/2026/10/comments-and-likes-for-a-static-blog/"
+            locales="en"
+            lang="en"
+            eager="true"
+          ></d1-anon-comments>
         </div>
 
-        <div class="key-box">
-          <div class="key-row">
-            <span class="muted-sm">Canonical <code>article_key</code>:</span>
-            <code id="normalized-key-output">/writing/2026/10/comments-and-likes-for-a-static-blog/</code>
-          </div>
-          <div class="key-row">
-            <span class="muted-sm">Tables:</span>
-            <span class="mono-chip" id="d1-table-counts">comments=0 · likes=0</span>
-          </div>
-        </div>
+        <aside class="card" id="controls-card" aria-label="Owner Moderation and Controls">
+          <h2 class="section-title" id="controls-title">Owner Moderation &amp; Live Controls</h2>
 
-        <h3 class="section-title">Live SQL &amp; Batch Execution Trace</h3>
-        <div id="telemetry-feed"></div>
-      </aside>
+          <div class="control-group">
+            <div class="control-group-title" id="mod-box-title">Pending Moderation Queue</div>
+            <p class="muted-sm" id="mod-box-summary">
+              2 comments waiting for owner approval before appearing publicly.
+            </p>
+            <div class="mod-preview-list" id="mod-preview-list"></div>
+            <button type="button" class="btn btn-primary" id="panel-moderation-btn" style="width:100%;justify-content:center;">
+              <span id="panel-moderation-label">Open Owner Moderation Drawer</span>
+              <span class="badge" id="panel-pending-badge">2</span>
+            </button>
+          </div>
+
+          <div class="control-group">
+            <div class="control-group-title" id="route-control-title">Bilingual Canonical Route Check</div>
+            <button type="button" class="btn" id="route-toggle-btn" style="width:100%;justify-content:space-between;margin-bottom:6px;">
+              Simulated Route: /en/writing/... (Locale)
+            </button>
+            <div class="key-row" style="margin:0;">
+              <span class="muted-sm" id="canonical-key-label">Canonical article_key:</span>
+              <code id="normalized-key-output-inline">/writing/2026/10/comments-and-likes-for-a-static-blog/</code>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-group-title" id="mail-control-title">Reader Reply Email Mode</div>
+            <button type="button" class="btn" id="mail-toggle-btn" style="width:100%;justify-content:space-between;margin-bottom:6px;">
+              Reader Mail: Resend (Opt-In Active)
+            </button>
+            <p class="muted-sm" id="mail-control-hint">
+              Opt-in email checkbox is shown in the widget; owner alerts remain on free send_email.
+            </p>
+          </div>
+
+          <div class="control-group" style="margin-bottom:10px;">
+            <div class="control-group-title" id="guarantees-title">Built-In Architecture Guarantees</div>
+            <ul class="guarantees-list" id="guarantees-list">
+              <li>Plain-text DOM .textContent rendering — zero HTML/Markdown XSS surface</li>
+              <li>Moderation-first (pending → approved) + [deleted] parent tombstoning</li>
+              <li>1V single env.DB.batch([...]) load + d1-anon:hydrated event sync</li>
+              <li>Salted SHA-256 IP-hash rate limits (5 comments/hr, 5 likes/min)</li>
+            </ul>
+          </div>
+
+          <button type="button" class="btn" id="inspect-telemetry-btn" style="width:100%;justify-content:center;">
+            Inspect Worker SQL &amp; 1V Batch Telemetry →
+          </button>
+        </aside>
+      </div>
     </section>
 
     <!-- TAB 2: CLOUDFLARE FREE-TIER CAPACITY CALCULATOR -->
     <section id="panel-capacity" hidden>
       <div class="savings-banner">
         <div class="kpi-card">
-          <div class="kpi-label">Effective Widget Loads (V/day)</div>
+          <div class="kpi-label" id="cap-lbl-effective-v">Effective Widget Loads (V/day)</div>
           <div class="kpi-val" id="cap-effective-v">39,000</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Requests Saved by 1V Batching</div>
+          <div class="kpi-label" id="cap-lbl-saved-req">Requests Saved by 1V Batching</div>
           <div class="kpi-val" id="cap-saved-req">-78,000</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">D1 Rows Read Saved by Indexes</div>
+          <div class="kpi-label" id="cap-lbl-saved-reads">D1 Rows Read Saved by Indexes</div>
           <div class="kpi-val" id="cap-saved-reads">-20,000,000</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">1-Year D1 Storage Estimate</div>
+          <div class="kpi-label" id="cap-lbl-db-size">1-Year D1 Storage Estimate</div>
           <div class="kpi-val" id="cap-db-size">240 KB</div>
         </div>
       </div>
 
       <div class="cap-grid">
         <div class="card">
-          <h2 class="section-title">Traffic &amp; Workload Assumptions</h2>
+          <h2 class="section-title" id="cap-assumptions-title">Traffic &amp; Workload Assumptions</h2>
           <div class="preset-row">
-            <button type="button" class="btn btn-sm" data-preset="blog">Personal Blog (10k PV)</button>
-            <button type="button" class="btn btn-sm btn-primary" data-preset="spike">Traffic Spike (65k PV)</button>
-            <button type="button" class="btn btn-sm" data-preset="viral">Viral Day (140k PV)</button>
+            <button type="button" class="btn btn-sm" id="preset-blog-btn" data-preset="blog">Personal Blog (10k PV)</button>
+            <button type="button" class="btn btn-sm btn-primary" id="preset-spike-btn" data-preset="spike">Traffic Spike (65k PV)</button>
+            <button type="button" class="btn btn-sm" id="preset-viral-btn" data-preset="viral">Viral Day (140k PV)</button>
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Daily Pageviews</span><span id="val-pv">65,000</span></div>
+            <div class="slider-head"><span id="lbl-pv">Daily Pageviews</span><span id="val-pv">65,000</span></div>
             <input id="slider-pv" type="range" min="1000" max="200000" step="1000">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Scroll-to-Comments Rate (V / PV)</span><span id="val-scroll">60%</span></div>
+            <div class="slider-head"><span id="lbl-scroll">Scroll-to-Comments Rate (V / PV)</span><span id="val-scroll">60%</span></div>
             <input id="slider-scroll" type="range" min="10" max="100" step="5">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Daily New Comments (C)</span><span id="val-comments">25</span></div>
+            <div class="slider-head"><span id="lbl-comments">Daily New Comments (C)</span><span id="val-comments">25</span></div>
             <input id="slider-comments" type="range" min="0" max="500" step="5">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Daily Like Toggles (L)</span><span id="val-likes">90</span></div>
+            <div class="slider-head"><span id="lbl-likes">Daily Like Toggles (L)</span><span id="val-likes">90</span></div>
             <input id="slider-likes" type="range" min="0" max="1000" step="10">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Avg Approved Comments / Post</span><span id="val-avg-comments">15</span></div>
+            <div class="slider-head"><span id="lbl-avg-comments">Avg Approved Comments / Post</span><span id="val-avg-comments">15</span></div>
             <input id="slider-avg-comments" type="range" min="1" max="100" step="1">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Published Posts</span><span id="val-posts">140</span></div>
+            <div class="slider-head"><span id="lbl-posts">Published Posts</span><span id="val-posts">140</span></div>
             <input id="slider-posts" type="range" min="10" max="1000" step="10">
           </div>
 
           <div class="slider-row">
-            <div class="slider-head"><span>Cron Queue Interval (O)</span></div>
+            <div class="slider-head"><span id="lbl-cron">Cron Queue Interval (O)</span></div>
             <select id="select-cron" class="btn" style="width:100%">
-              <option value="0">Disabled (0 req/day — owner-only alerts)</option>
-              <option value="5" selected>Every 5 minutes (288 req/day)</option>
-              <option value="1">Every 1 minute (1,440 req/day)</option>
-              <option value="15">Every 15 minutes (96 req/day)</option>
+              <option id="opt-cron-0" value="0">Disabled (0 req/day — owner-only alerts)</option>
+              <option id="opt-cron-5" value="5" selected>Every 5 minutes (288 req/day)</option>
+              <option id="opt-cron-1" value="1">Every 1 minute (1,440 req/day)</option>
+              <option id="opt-cron-15" value="15">Every 15 minutes (96 req/day)</option>
             </select>
           </div>
         </div>
@@ -669,57 +897,115 @@ const HTML = `<!doctype html>
           <div class="compare-cards">
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <h3 class="section-title" style="margin:0;">Batched 1V (<code>env.DB.batch</code>)</h3>
+                <h3 class="section-title" id="card-1v-title" style="margin:0;">Batched 1V (env.DB.batch)</h3>
                 <span class="status-pill status-approved" id="badge-1v-status">WITHIN FREE TIER</span>
               </div>
-              <p class="muted-sm"><code>R = 1V + C + L + O</code> + 3 composite D1 indexes</p>
+              <p class="muted-sm" id="card-1v-desc">R = 1V + C + L + O + 3 composite D1 indexes</p>
 
               <div class="meter-group">
-                <div class="meter-label"><span>Worker Req / Day (100k cap)</span><span id="cap-1v-req">0</span></div>
+                <div class="meter-label"><span id="lbl-1v-req">Worker Req / Day (100k cap)</span><span id="cap-1v-req">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-1v-req"></div></div>
               </div>
               <div class="meter-group">
-                <div class="meter-label"><span>D1 Rows Read / Day (5M cap)</span><span id="cap-1v-read">0</span></div>
+                <div class="meter-label"><span id="lbl-1v-read">D1 Rows Read / Day (5M cap)</span><span id="cap-1v-read">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-1v-read"></div></div>
               </div>
               <div class="meter-group">
-                <div class="meter-label"><span>D1 Rows Written / Day (100k cap)</span><span id="cap-1v-write">0</span></div>
+                <div class="meter-label"><span id="lbl-1v-write">D1 Rows Written / Day (100k cap)</span><span id="cap-1v-write">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-1v-write"></div></div>
               </div>
             </div>
 
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <h3 class="section-title" style="margin:0;">Naive 3V (Unbatched)</h3>
+                <h3 class="section-title" id="card-3v-title" style="margin:0;">Naive 3V (Unbatched)</h3>
                 <span class="status-pill status-deleted" id="badge-3v-status">BREACHES FREE TIER</span>
               </div>
-              <p class="muted-sm"><code>R = 3V + C + L + O</code> + unindexed COUNT(*) scans</p>
+              <p class="muted-sm" id="card-3v-desc">R = 3V + C + L + O + unindexed COUNT(*) scans</p>
 
               <div class="meter-group">
-                <div class="meter-label"><span>Worker Req / Day (100k cap)</span><span id="cap-3v-req">0</span></div>
+                <div class="meter-label"><span id="lbl-3v-req">Worker Req / Day (100k cap)</span><span id="cap-3v-req">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-3v-req"></div></div>
               </div>
               <div class="meter-group">
-                <div class="meter-label"><span>D1 Rows Read / Day (5M cap)</span><span id="cap-3v-read">0</span></div>
+                <div class="meter-label"><span id="lbl-3v-read">D1 Rows Read / Day (5M cap)</span><span id="cap-3v-read">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-3v-read"></div></div>
               </div>
               <div class="meter-group">
-                <div class="meter-label"><span>D1 Rows Written / Day (100k cap)</span><span id="cap-3v-write">0</span></div>
+                <div class="meter-label"><span id="lbl-3v-write">D1 Rows Written / Day (100k cap)</span><span id="cap-3v-write">0</span></div>
                 <div class="meter-track"><div class="meter-fill" id="bar-3v-write"></div></div>
               </div>
             </div>
           </div>
 
           <div class="card">
-            <h3 class="section-title">Quota Warnings &amp; Why 1V Matters</h3>
-            <p class="muted-sm">
-              Cloudflare Workers Free counts <strong>Cache API hits toward the 100,000 req/day cap</strong>.
+            <h3 class="section-title" id="cap-warnings-title">Quota Warnings &amp; Why 1V Matters</h3>
+            <p class="muted-sm" id="cap-warnings-intro">
+              Cloudflare Workers Free counts Cache API hits toward the 100,000 req/day cap.
               Collapsing comments, replies, approved total, article likes, and comment likes into one
-              <code>env.DB.batch([...])</code> call plus the shared <code>d1-anon:hydrated</code> browser event
-              triples free-tier traffic headroom compared to naive <code>3V</code> endpoints.
+              env.DB.batch([...]) call plus the shared d1-anon:hydrated browser event
+              triples free-tier traffic headroom compared to naive 3V endpoints.
             </p>
             <div id="cap-warnings-list"></div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DEVELOPER SQL & BATCH TELEMETRY -->
+    <section id="panel-telemetry" hidden aria-label="Developer SQL and Batch Telemetry">
+      <div class="card telemetry-header">
+        <h2 class="section-title" id="tel-panel-title" style="font-size:1.12rem;margin-bottom:4px;">
+          Developer SQL &amp; Batch Telemetry
+        </h2>
+        <p class="muted-sm" id="tel-panel-subtitle">
+          Inspect how every comment load, submission, like toggle, and moderation action maps to Cloudflare D1 queries and composite index scans.
+        </p>
+      </div>
+
+      <div class="telemetry-grid">
+        <div class="card">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label" id="lbl-kpi-batch">DB.batch Calls (1V Reads)</div>
+              <div class="kpi-val" id="kpi-batch-calls">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" id="lbl-kpi-stmts">Statements Executed</div>
+              <div class="kpi-val" id="kpi-stmts">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" id="lbl-kpi-approved-pending">Approved / Pending</div>
+              <div class="kpi-val" id="kpi-approved-pending">0 / 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" id="lbl-kpi-rate-status">IP Hash Limits (hr / min)</div>
+              <div class="kpi-val" id="kpi-rate-status">0/5 · 0/5</div>
+            </div>
+          </div>
+
+          <div class="key-box">
+            <div class="key-row">
+              <span class="muted-sm" id="tel-canonical-key-label">Canonical article_key:</span>
+              <code id="normalized-key-output">/writing/2026/10/comments-and-likes-for-a-static-blog/</code>
+            </div>
+            <div class="key-row">
+              <span class="muted-sm" id="tel-tables-label">D1 Tables:</span>
+              <span class="mono-chip" id="d1-table-counts">comments=0 · likes=0</span>
+            </div>
+          </div>
+
+          <div class="key-box" style="margin-bottom:0;">
+            <div class="control-group-title" id="tel-index-title">1V Hydration Query Plan</div>
+            <p class="muted-sm" id="tel-index-desc">
+              GET /api/comments runs 5 SQL statements in 1 env.DB.batch([...]) call against idx_comments_article_status_created, idx_comments_thread_replies, and idx_likes_article_target.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="section-title" id="tel-trace-title">Live SQL &amp; Batch Execution Trace</h3>
+          <div id="telemetry-feed"></div>
         </div>
       </div>
     </section>
@@ -727,36 +1013,36 @@ const HTML = `<!doctype html>
 
   <!-- OWNER MODERATION DRAWER -->
   <div id="moderation-drawer-overlay" class="drawer-overlay" hidden aria-hidden="true">
-    <aside class="drawer-panel" aria-label="Owner Moderation Drawer">
+    <aside class="drawer-panel" id="drawer-panel" aria-label="Owner Moderation Drawer">
       <div class="drawer-head">
         <div>
-          <h2>Owner Moderation Drawer</h2>
-          <span class="muted-sm">Moderation-first (pending &rarr; approved), orphan-safe deletion, and split mail inspector</span>
+          <h2 id="drawer-title">Owner Moderation Drawer</h2>
+          <span class="muted-sm" id="drawer-subtitle">Moderation-first (pending &rarr; approved), orphan-safe deletion, and split mail inspector</span>
         </div>
         <button type="button" class="btn" id="close-moderation-btn">Close</button>
       </div>
 
       <div class="mod-filters">
         <div style="display:flex;gap:6px;">
-          <button type="button" class="btn btn-sm active" data-mod-filter="pending">Pending</button>
-          <button type="button" class="btn btn-sm" data-mod-filter="approved">Approved</button>
-          <button type="button" class="btn btn-sm" data-mod-filter="all">All</button>
+          <button type="button" class="btn btn-sm active" id="filter-pending-btn" data-mod-filter="pending">Pending</button>
+          <button type="button" class="btn btn-sm" id="filter-approved-btn" data-mod-filter="approved">Approved</button>
+          <button type="button" class="btn btn-sm" id="filter-all-btn" data-mod-filter="all">All</button>
         </div>
         <button type="button" class="btn btn-sm" id="reset-seed-btn">Reset Seed = 20261214</button>
       </div>
 
       <div>
-        <h3 class="section-title">Moderation Queue</h3>
+        <h3 class="section-title" id="drawer-queue-title">Moderation Queue</h3>
         <div id="moderation-queue-list"></div>
       </div>
 
       <div>
-        <h3 class="section-title">Split Mail Transports &amp; HMAC Unsubscribe Inspector</h3>
+        <h3 class="section-title" id="drawer-mail-title">Split Mail Transports &amp; HMAC Unsubscribe Inspector</h3>
         <div id="mail-inspector-box"></div>
       </div>
 
       <div>
-        <h3 class="section-title">Worker <code>env.DB.batch</code> SQL Telemetry</h3>
+        <h3 class="section-title" id="drawer-telemetry-title">Worker env.DB.batch SQL Telemetry</h3>
         <div id="drawer-telemetry-feed"></div>
       </div>
     </aside>

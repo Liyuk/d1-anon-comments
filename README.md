@@ -27,10 +27,13 @@ Meanwhile, **Cusdis** (`djyde/cusdis`, 2,773 stars)—long the simplest tiny emb
 
 ---
 
-## Screenshots (Live Workbench, Seed = 20261214)
+## Screenshots (Live Workbench, `v1.1.0` · Seed = 20261214)
 
-![Interactive Workbench Hero View](./docs/screenshots/hero.png)
-*Bilingual static blog preview with `<d1-anon-comments>`, standalone `<d1-article-like>`, `1V` single-batch telemetry (`1` `DB.batch` call, `5` SQL statements), and Giscus-migrated + Web comments.*
+![Interactive Workbench Hero View (EN)](./docs/screenshots/hero.png)
+*English workbench (`?lang=en`): 3-second product onboarding banner, 3-step deploy cheat sheet (`wrangler d1 migrations apply`, Cloudflare Pages Function, `<AnonComments />`), architectural cross-link to `comment-101-engine`, `<d1-anon-comments>` + `<d1-article-like>`, and front-and-center Owner Moderation summary (`Developer SQL & Batch Telemetry` moved to its own tab).*
+
+![Interactive Workbench Hero View (ZH)](./docs/screenshots/hero-zh.png)
+*Chinese workbench (`?lang=zh` / `中文` toggle): 100% pure Chinese UI chrome across onboarding, widget, moderation drawer, capacity calculator, and developer telemetry.*
 
 ![Owner Moderation Drawer and Mail Inspector](./docs/screenshots/moderation-drawer.png)
 *Owner Moderation Drawer displaying pending items, `OwnerAlertTransport` (`send_email`), `ReaderReplyTransport` queue (`reply_notices`), HMAC-SHA256 unsubscribe URL, and batch SQL trace.*
@@ -105,6 +108,18 @@ node bin/d1-anon-comments.mjs moderate approve --url https://comments.example.co
 - **Use Garrul** (`KingPin/Garrul`) if you want an all-in-one Cloudflare D1 system *right now* with OAuth, Markdown, R2 uploads, Workers AI spam scoring, and operator bots.
 - **Use Remark42 / Artalk / Isso** if you run a VPS/Docker host and want mature multi-OAuth, full admin dashboards, and RSS feeds.
 - **Use Hyvor Talk or FastComments** if you want fully managed EU/GDPR hosting and an SLA for a small monthly fee.
+- **Need mid/large-scale UGC moderation, dual-zone lexicons, and Search/AI retraction architecture?** See [`comment-101-engine`](https://github.com/Liyuk/comment-101-engine).
+
+---
+
+## Roadmap & Astro Ecosystem Launch
+
+Following the `v1.1.0` onboarding & bilingual UI release, distribution and ecosystem integration tasks are tracked in **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)**:
+
+- Submit to the official `astro.build/integrations` directory and `awesome-astro`.
+- Add an optional opt-in integration recipe for `Liyuk/astro-fourfold` users (`output: 'static'`).
+- Publish `@liyuk/d1-anon-comments` on npm and submit a Cloudflare Workers/D1 blog starter recipe.
+- Share in Astro Discord `#showcase` and Astro monthly showcase/newsletter, funneling template adopters to [`liyuk.com` FIELD NOTES](https://liyuk.com/).
 
 ---
 

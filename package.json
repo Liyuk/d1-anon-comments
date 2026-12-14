@@ -1,6 +1,6 @@
 {
   "name": "d1-anon-comments",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Drop-in Cloudflare Workers + D1 anonymous comments and likes kit for static blogs: zero login, moderation-first, env.DB.batch single-request reads, salted IP rate limits, and reply alerts.",
   "license": "MIT",
   "type": "module",

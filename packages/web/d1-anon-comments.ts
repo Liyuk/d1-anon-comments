@@ -35,6 +35,10 @@ interface CopyStrings {
   deletedLabel: string;
   privacyNote: string;
   rateLimited: string;
+  loadError: string;
+  likeError: string;
+  submitError: string;
+  likeAriaLabel: string;
 }
 
 const COPY: Record<'en' | 'zh', CopyStrings> = {
@@ -61,6 +65,10 @@ const COPY: Record<'en' | 'zh', CopyStrings> = {
     deletedLabel: '[deleted]',
     privacyNote: 'Plain text only. No account required; rate limits use a salted IP hash.',
     rateLimited: 'Too many requests — please pause a moment before trying again.',
+    loadError: 'Failed to load comments.',
+    likeError: 'Unable to update like.',
+    submitError: 'Failed to submit comment.',
+    likeAriaLabel: 'Like article',
   },
   zh: {
     title: '评论与讨论',
@@ -85,6 +93,10 @@ const COPY: Record<'en' | 'zh', CopyStrings> = {
     deletedLabel: '[已删除]',
     privacyNote: '纯文本安全渲染，无需账号；服务端仅以加盐 IP 哈希做频次限制。',
     rateLimited: '操作过于频繁，请稍后再试。',
+    loadError: '加载评论失败。',
+    likeError: '更新点赞状态失败。',
+    submitError: '提交评论失败。',
+    likeAriaLabel: '点赞文章',
   },
 };
 
@@ -557,6 +569,7 @@ export class D1AnonCommentsElement extends HTMLElement {
     this.render();
 
     try {
+      const copy = COPY[resolveLang(this.getAttribute('lang'))];
       const articleKey = this.getResolvedArticleKey();
       const visitorToken = this.#getVisitorToken();
       const params = new URLSearchParams({
@@ -598,10 +611,12 @@ export class D1AnonCommentsElement extends HTMLElement {
       this.#hydrated = true;
       this.#statusBanner =
         this.#statusBanner?.kind === 'err' ? null : this.#statusBanner;
+      void copy;
     } catch (error) {
+      const copy = COPY[resolveLang(this.getAttribute('lang'))];
       this.#statusBanner = {
         kind: 'err',
-        text: error instanceof Error ? error.message : 'Failed to load comments.',
+        text: error instanceof Error ? error.message : copy.loadError,
       };
     } finally {
       this.#loading = false;
@@ -656,7 +671,7 @@ export class D1AnonCommentsElement extends HTMLElement {
     } catch (error) {
       this.#statusBanner = {
         kind: 'err',
-        text: error instanceof Error ? error.message : 'Unable to update like.',
+        text: error instanceof Error ? error.message : copy.likeError,
       };
       this.render();
     }
@@ -703,7 +718,7 @@ export class D1AnonCommentsElement extends HTMLElement {
     } catch (error) {
       this.#statusBanner = {
         kind: 'err',
-        text: error instanceof Error ? error.message : 'Failed to submit comment.',
+        text: error instanceof Error ? error.message : copy.submitError,
       };
     } finally {
       this.#submitting = false;
@@ -1017,6 +1032,8 @@ export class D1AnonCommentsElement extends HTMLElement {
 }
 
 export class D1ArticleLikeElement extends HTMLElement {
+  static observedAttributes = ['lang', 'theme'];
+
   #root: ShadowRoot;
   #count = 0;
   #liked = false;
@@ -1044,6 +1061,10 @@ export class D1ArticleLikeElement extends HTMLElement {
   disconnectedCallback(): void {
     window.removeEventListener(HYDRATED_EVENT, this.#onHydrated);
     window.removeEventListener(LIKE_UPDATED_EVENT, this.#onLikeUpdated);
+  }
+
+  attributeChangedCallback(): void {
+    if (this.isConnected) this.render();
   }
 
   #onHydrated = (event: Event): void => {
@@ -1097,6 +1118,7 @@ export class D1ArticleLikeElement extends HTMLElement {
   }
 
   render(): void {
+    const copy = COPY[resolveLang(this.getAttribute('lang'))];
     this.#root.replaceChildren();
     const style = document.createElement('style');
     style.textContent = `
@@ -1106,9 +1128,9 @@ export class D1ArticleLikeElement extends HTMLElement {
         gap: 6px;
         padding: 6px 12px;
         border-radius: 999px;
-        border: 1px solid #cbd5e1;
-        background: ${this.#liked ? '#ccfbf1' : '#ffffff'};
-        color: ${this.#liked ? '#0f766e' : '#0f172a'};
+        border: 1px solid ${this.#liked ? 'var(--accent, #0f766e)' : 'var(--border, #cbd5e1)'};
+        background: ${this.#liked ? 'var(--accent-soft, #ccfbf1)' : 'var(--surface, #ffffff)'};
+        color: ${this.#liked ? 'var(--accent, #0f766e)' : 'var(--ink, #0f172a)'};
         font: inherit;
         font-size: 0.875rem;
         font-weight: 600;
@@ -1117,6 +1139,7 @@ export class D1ArticleLikeElement extends HTMLElement {
     `;
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.setAttribute('aria-label', `${copy.likeAriaLabel} (${this.#count})`);
     btn.textContent = `${this.#liked ? '♥' : '♡'} ${this.#count}`;
     btn.addEventListener('click', () => {
       void this.#toggle();

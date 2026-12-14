@@ -27,10 +27,13 @@
 
 ---
 
-## 交互工作台截图（Seed = 20261214）
+## 交互工作台截图（`v1.1.0` · Seed = 20261214）
 
-![交互工作台主视图](./docs/screenshots/hero.png)
-*双语静态博客预览：`<d1-anon-comments>`、零额外请求的 `<d1-article-like>`、`1V` 单次 `DB.batch` 遥测（`1` 次批量调用、`5` 条 SQL），以及 Giscus 迁移与匿名评论混合列表。*
+![交互工作台中文主视图](./docs/screenshots/hero-zh.png)
+*中文工作台（`?lang=zh` / 顶部「中文」切换）：3 秒产品价值横幅、三步部署速查卡、`comment-101-engine` 架构交叉链接、`<d1-anon-comments>` + `<d1-article-like>` 互动区与前端居中的「站主审核」入口（底层 SQL 遥测移至独立开发者标签页）。*
+
+![交互工作台英文主视图](./docs/screenshots/hero.png)
+*英文工作台（`?lang=en`）：全量英文界面与组件文案，零中英混杂。*
 
 ![站主审核抽屉与邮件退订检查器](./docs/screenshots/moderation-drawer.png)
 *站主审核抽屉：待审队列操作、`$0` `send_email` 站主提醒、D1 触发器生成的 `reply_notices` 队列、带 HMAC-SHA256 退订链接的回复邮件预览与实时 SQL 追踪。*
@@ -67,6 +70,18 @@ node bin/d1-anon-comments.mjs migrate:giscus --input giscus-export.json --out se
 - 如果你现在就需要 OAuth 多登录、Markdown、R2 传图、Workers AI 反垃圾与 Bot 通知的 Cloudflare 全家桶，直接选 **Garrul**（Apache-2.0）。
 - 如果你已经有 VPS/Docker，想要成熟后台、多管理员和丰富迁移器，选 **Remark42 / Artalk / Isso**。
 - 如果你想花少量费用把维护和欧盟 GDPR 合规完全外包，选 **Hyvor Talk** 或 **FastComments**。
+- **需要中大型 UGC 内容审核、双区词库与搜索/AI 撤回架构？** 请参阅 [`comment-101-engine`](https://github.com/Liyuk/comment-101-engine)。
+
+---
+
+## 路线图与 Astro 生态推广计划
+
+`v1.1.0` 完成 3 秒首屏引导与全双语界面升级后，Astro 生态分发与推广任务统一追踪于 **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)**：
+
+- 提交至 `astro.build/integrations` 官方集成目录与 `awesome-astro` 列表。
+- 为 `Liyuk/astro-fourfold` 用户提供可选接入指南（保持 `output: 'static'` 纯静态构建）。
+- 在 npm 发布 `@liyuk/d1-anon-comments`，并提交 Cloudflare Workers/D1 博客启动模板配方。
+- 在 Astro Discord `#showcase` 与 Astro 月度社区简报分享，将模板使用者引导至 [`liyuk.com` FIELD NOTES](https://liyuk.com/) 订阅与架构咨询。
 
 ---
 
