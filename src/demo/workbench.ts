@@ -1,0 +1,1274 @@
+import {
+  D1AnonCommentsElement,
+  registerD1AnonComments,
+} from '../../packages/web/d1-anon-comments.ts';
+import { normalizeArticleKey } from '../shared/article-key.ts';
+import { computeCapacityBudget, type CapacityInput } from '../shared/capacity.ts';
+import {
+  COMMENT_RATE_LIMIT_PER_HOUR,
+  COMMENT_RATE_WINDOW_SECONDS,
+  LIKE_RATE_LIMIT_PER_MINUTE,
+  LIKE_RATE_WINDOW_SECONDS,
+  MAX_COMMENT_BODY_CHARS,
+  MAX_NICKNAME_CHARS,
+  NEUTRAL_NICKNAME_ADJECTIVES,
+  NEUTRAL_NICKNAME_NOUNS,
+} from '../shared/constants.ts';
+import type {
+  LikeTargetType,
+  PublicComment,
+  PublicThreadResponse,
+  ReaderMailProvider,
+  ReplyNoticeStatus,
+} from '../shared/types.ts';
+import { createDemoSeedData, type SeedCommentRecord, type SeedLikeRecord } from './seed-data.ts';
+
+interface SimReplyNotice {
+  id: number;
+  commentId: string;
+  targetCommentId: string;
+  articleKey: string;
+  recipientEmail: string;
+  replierNickname: string;
+  replyBody: string;
+  status: ReplyNoticeStatus;
+  attemptCount: number;
+  unsubscribeToken: string;
+  unsubscribeUrl: string;
+  createdAt: string;
+  sentAt: string | null;
+}
+
+interface SimOwnerAlert {
+  id: number;
+  commentId: string;
+  articleKey: string;
+  nickname: string;
+  body: string;
+  createdAt: string;
+  transport: string;
+}
+
+interface TelemetryLogItem {
+  id: number;
+  timestamp: string;
+  endpoint: string;
+  mode: 'batch (1V)' | 'write' | 'cron';
+  statements: string[];
+  rowsRead: number;
+  rowsWritten: number;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function browserSha256Hex(input: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    return toHex(new Uint8Array(digest));
+  }
+  // Fallback pure hash when running in non-secure context
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(64, '0');
+}
+
+async function browserHmacBase64Url(payload: string, secret: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+    const bytes = new Uint8Array(sig);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+  const hex = await browserSha256Hex(`${secret}:${payload}`);
+  return hex.slice(0, 32);
+}
+
+function randomNeutralNickname(): string {
+  const adj =
+    NEUTRAL_NICKNAME_ADJECTIVES[Math.floor(Math.random() * NEUTRAL_NICKNAME_ADJECTIVES.length)] ??
+    'Quiet';
+  const noun =
+    NEUTRAL_NICKNAME_NOUNS[Math.floor(Math.random() * NEUTRAL_NICKNAME_NOUNS.length)] ?? 'Reader';
+  const num = 10 + Math.floor(Math.random() * 89);
+  return `${adj} ${noun} #${num}`;
+}
+
+function maskEmail(email: string | null): string | null {
+  if (!email) return null;
+  const at = email.indexOf('@');
+  if (at <= 1) return '***';
+  return `${email[0]}***${email[at - 1] ?? ''}@${email.slice(at + 1)}`;
+}
+
+class BrowserD1Simulator {
+  comments: SeedCommentRecord[] = [];
+  likes: SeedLikeRecord[] = [];
+  replyNotices: SimReplyNotice[] = [];
+  ownerAlerts: SimOwnerAlert[] = [];
+  rateBuckets = new Map<string, { count: number; expiresAtSec: number }>();
+  telemetryLog: TelemetryLogItem[] = [];
+  batchCallCount = 0;
+  totalStatements = 0;
+  totalRowsRead = 0;
+  totalRowsWritten = 0;
+  readerMailProvider: ReaderMailProvider = 'resend';
+  #nextNoticeId = 1;
+  #nextAlertId = 1;
+  #nextTelemetryId = 1;
+  #hmacSecret = 'demo-unsub-secret-20261214';
+  #ipSalt = 'demo-ip-salt-20261214';
+
+  constructor() {
+    this.reset();
+  }
+
+  reset(): void {
+    const seed = createDemoSeedData();
+    this.comments = seed.comments.map((c) => ({ ...c }));
+    this.likes = seed.likes.map((l) => ({ ...l }));
+    this.replyNotices = [];
+    this.ownerAlerts = [
+      {
+        id: 1,
+        commentId: 'cmt_web_reply_pending_03',
+        articleKey: seed.normalizedArticleKey,
+        nickname: 'Kenji T.',
+        body: 'Agree on corporate laptops! Approving this reply fires the D1 AFTER UPDATE trigger and enqueues a signed unsubscribe email for Alice without touching newsletter subscribers.',
+        createdAt: '2026-12-14T07:45:00.000Z',
+        transport: 'Cloudflare send_email binding ($0 free -> owner@example.com)',
+      },
+    ];
+    this.rateBuckets.clear();
+    this.telemetryLog = [];
+    this.batchCallCount = 0;
+    this.totalStatements = 0;
+    this.totalRowsRead = 0;
+    this.totalRowsWritten = 0;
+    this.#nextNoticeId = 1;
+    this.#nextAlertId = 2;
+    this.#nextTelemetryId = 1;
+  }
+
+  #recordTelemetry(
+    endpoint: string,
+    mode: TelemetryLogItem['mode'],
+    statements: string[],
+    rowsRead: number,
+    rowsWritten: number,
+  ): void {
+    this.batchCallCount += 1;
+    this.totalStatements += statements.length;
+    this.totalRowsRead += rowsRead;
+    this.totalRowsWritten += rowsWritten;
+    this.telemetryLog.unshift({
+      id: this.#nextTelemetryId++,
+      timestamp: new Date().toISOString().slice(11, 19),
+      endpoint,
+      mode,
+      statements,
+      rowsRead,
+      rowsWritten,
+    });
+    if (this.telemetryLog.length > 25) {
+      this.telemetryLog.length = 25;
+    }
+  }
+
+  async #consumeRate(scope: 'comment' | 'like'): Promise<{ allowed: boolean; count: number; limit: number }> {
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const [k, v] of this.rateBuckets.entries()) {
+      if (v.expiresAtSec <= nowSec) this.rateBuckets.delete(k);
+    }
+    const windowSec = scope === 'comment' ? COMMENT_RATE_WINDOW_SECONDS : LIKE_RATE_WINDOW_SECONDS;
+    const limit = scope === 'comment' ? COMMENT_RATE_LIMIT_PER_HOUR : LIKE_RATE_LIMIT_PER_MINUTE;
+    const bucket = Math.floor(nowSec / windowSec) * windowSec;
+    const ipHash = await browserSha256Hex(`${this.#ipSalt}:demo-browser-client`);
+    const key = `${scope}:${ipHash}:${bucket}`;
+    const existing = this.rateBuckets.get(key);
+    const count = (existing?.count ?? 0) + 1;
+    this.rateBuckets.set(key, { count, expiresAtSec: bucket + windowSec });
+    return { allowed: count <= limit, count, limit };
+  }
+
+  getRateStatus(scope: 'comment' | 'like'): { used: number; limit: number } {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const limit = scope === 'comment' ? COMMENT_RATE_LIMIT_PER_HOUR : LIKE_RATE_LIMIT_PER_MINUTE;
+    let used = 0;
+    for (const [key, val] of this.rateBuckets.entries()) {
+      if (key.startsWith(`${scope}:`) && val.expiresAtSec > nowSec) {
+        used = Math.max(used, val.count);
+      }
+    }
+    return { used, limit };
+  }
+
+  async handleFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const parsedUrl = new URL(rawUrl, 'https://demo.d1-anon-comments.invalid');
+    const path = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+    const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (method === 'GET' && path === '/api/comments') {
+      const articleKey = normalizeArticleKey(parsedUrl.searchParams.get('article_key') ?? '/', ['en']);
+      const visitorToken = (parsedUrl.searchParams.get('visitor_token') ?? '').trim();
+
+      const approvedInArticle = this.comments.filter(
+        (c) => c.articleKey === articleKey && c.status === 'approved',
+      );
+      const roots = approvedInArticle
+        .filter((c) => c.parentId === null)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+
+      const likeCountMap = new Map<string, { count: number; viewerLiked: boolean }>();
+      let articleLikesCount = 0;
+      let articleViewerLiked = false;
+
+      for (const like of this.likes) {
+        if (like.articleKey !== articleKey) continue;
+        if (like.targetType === 'article') {
+          articleLikesCount += 1;
+          if (visitorToken && like.visitorToken === visitorToken) articleViewerLiked = true;
+        } else {
+          const cur = likeCountMap.get(like.targetId) ?? { count: 0, viewerLiked: false };
+          cur.count += 1;
+          if (visitorToken && like.visitorToken === visitorToken) cur.viewerLiked = true;
+          likeCountMap.set(like.targetId, cur);
+        }
+      }
+
+      const nicknameLookup = new Map(this.comments.map((c) => [c.id, c.deletedAt ? '[deleted]' : c.nickname]));
+
+      const toPublic = (c: SeedCommentRecord): PublicComment => {
+        const stats = likeCountMap.get(c.id) ?? { count: 0, viewerLiked: false };
+        return {
+          id: c.id,
+          articleKey: c.articleKey,
+          nickname: c.deletedAt ? '[deleted]' : c.nickname,
+          body: c.deletedAt ? '[deleted]' : c.body,
+          parentId: c.parentId,
+          replyToId: c.replyToId,
+          replyToNickname: c.replyToId ? (nicknameLookup.get(c.replyToId) ?? null) : null,
+          source: c.source,
+          isDeletedTombstone: c.deletedAt !== null,
+          likes: stats.count,
+          viewerLiked: stats.viewerLiked,
+          createdAt: c.createdAt,
+        };
+      };
+
+      const publicRoots = roots.map(toPublic);
+      const repliesByParent: Record<string, PublicComment[]> = {};
+      const allReplies = approvedInArticle
+        .filter((c) => c.parentId !== null)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+      for (const reply of allReplies) {
+        if (!reply.parentId) continue;
+        const arr = repliesByParent[reply.parentId] ?? [];
+        arr.push(toPublic(reply));
+        repliesByParent[reply.parentId] = arr;
+      }
+
+      const totalApproved = approvedInArticle.filter((c) => c.deletedAt === null).length;
+
+      this.#recordTelemetry(
+        `GET /api/comments?article_key=${articleKey}`,
+        'batch (1V)',
+        [
+          `1. SELECT roots ... USING idx_comments_article_status_created (${publicRoots.length} rows)`,
+          `2. SELECT replies ... USING idx_comments_thread_replies (${allReplies.length} rows)`,
+          `3. SELECT COUNT(*) approved (${totalApproved})`,
+          `4. SELECT article_likes ... USING idx_likes_article_target (${articleLikesCount})`,
+          `5. SELECT comment_likes GROUP BY target_id (${likeCountMap.size} targets)`,
+        ],
+        publicRoots.length + allReplies.length + 3,
+        0,
+      );
+
+      const responseBody: PublicThreadResponse = {
+        articleKey,
+        comments: publicRoots,
+        repliesByParent,
+        nextCursor: null,
+        hasMore: false,
+        totalApproved,
+        articleLikes: {
+          count: articleLikesCount,
+          viewerLiked: articleViewerLiked,
+        },
+        capabilities: {
+          replyNotificationsEnabled: this.readerMailProvider !== 'none',
+          turnstileEnabled: false,
+          minElapsedMs: 0,
+        },
+        telemetry: {
+          batchCalls: 1,
+          statementsExecuted: 5,
+          requestCount: 1,
+        },
+        mountToken: 'demo_mount_ok',
+      };
+
+      return new Response(JSON.stringify(responseBody), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (method === 'POST' && path === '/api/comments') {
+      const data = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      if (typeof data.website === 'string' && data.website.trim()) {
+        return new Response(JSON.stringify({ error: 'Rejected by honeypot filter.' }), { status: 400 });
+      }
+      const articleKey = normalizeArticleKey(String(data.articleKey ?? '/'), ['en']);
+      const body = String(data.body ?? '').trim();
+      if (!body || body.length > MAX_COMMENT_BODY_CHARS) {
+        return new Response(JSON.stringify({ error: 'Invalid comment body length.' }), { status: 400 });
+      }
+      let nickname = String(data.nickname ?? '').trim();
+      if (nickname.length > MAX_NICKNAME_CHARS) {
+        return new Response(JSON.stringify({ error: 'Nickname exceeds 40 characters.' }), { status: 400 });
+      }
+      if (!nickname) nickname = randomNeutralNickname();
+
+      const notifyOnReply = data.notifyOnReply === true && this.readerMailProvider !== 'none';
+      const email = notifyOnReply ? String(data.email ?? '').trim().toLowerCase() : null;
+      if (notifyOnReply && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))) {
+        return new Response(JSON.stringify({ error: 'Valid email is required for reply notifications.' }), {
+          status: 400,
+        });
+      }
+
+      const rate = await this.#consumeRate('comment');
+      if (!rate.allowed) {
+        return new Response(
+          JSON.stringify({ error: `Rate limit exceeded: max ${rate.limit} comments/hour.` }),
+          { status: 429 },
+        );
+      }
+
+      let parentId: string | null = null;
+      let replyToId: string | null = null;
+      if (typeof data.replyToId === 'string' && data.replyToId) {
+        const target = this.comments.find((c) => c.id === data.replyToId);
+        if (!target || target.articleKey !== articleKey || target.status !== 'approved' || target.deletedAt) {
+          return new Response(JSON.stringify({ error: 'Reply target invalid.' }), { status: 400 });
+        }
+        parentId = target.parentId ?? target.id;
+        replyToId = target.id;
+      }
+
+      const nowIso = new Date().toISOString();
+      const id = `cmt_live_${Math.random().toString(36).slice(2, 10)}`;
+      this.comments.unshift({
+        id,
+        articleKey,
+        nickname,
+        body,
+        status: 'pending',
+        parentId,
+        replyToId,
+        notificationEmail: email,
+        notifyOnReply,
+        source: 'web',
+        externalId: null,
+        deletedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      this.ownerAlerts.unshift({
+        id: this.#nextAlertId++,
+        commentId: id,
+        articleKey,
+        nickname,
+        body,
+        createdAt: nowIso,
+        transport: 'Cloudflare send_email binding ($0 free -> owner@example.com)',
+      });
+
+      this.#recordTelemetry(
+        'POST /api/comments',
+        'write',
+        [
+          '1. DELETE FROM rate_limits WHERE expires_at <= now (batch prune)',
+          `2. INSERT INTO rate_limits ... count=${rate.count}/${rate.limit}`,
+          `3. INSERT INTO comments (id=${id}, status='pending')`,
+        ],
+        1,
+        5,
+      );
+
+      return new Response(
+        JSON.stringify({ id, articleKey, status: 'pending', nickname, createdAt: nowIso }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    if (method === 'POST' && path === '/api/likes') {
+      const data = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      const articleKey = normalizeArticleKey(String(data.articleKey ?? '/'), ['en']);
+      const targetType = (data.targetType as LikeTargetType) ?? 'article';
+      const targetId = targetType === 'article' ? '' : String(data.targetId ?? '');
+      const visitorToken = String(data.visitorToken ?? '');
+
+      const rate = await this.#consumeRate('like');
+      if (!rate.allowed) {
+        return new Response(
+          JSON.stringify({ error: `Rate limit exceeded: max ${rate.limit} like changes/min.` }),
+          { status: 429 },
+        );
+      }
+
+      const idx = this.likes.findIndex(
+        (l) =>
+          l.articleKey === articleKey &&
+          l.targetType === targetType &&
+          l.targetId === targetId &&
+          l.visitorToken === visitorToken,
+      );
+      let liked: boolean;
+      if (idx >= 0) {
+        this.likes.splice(idx, 1);
+        liked = false;
+      } else {
+        this.likes.push({
+          articleKey,
+          targetType,
+          targetId,
+          visitorToken,
+          createdAt: new Date().toISOString(),
+        });
+        liked = true;
+      }
+      const count = this.likes.filter(
+        (l) => l.articleKey === articleKey && l.targetType === targetType && l.targetId === targetId,
+      ).length;
+
+      this.#recordTelemetry(
+        `POST /api/likes (${targetType})`,
+        'write',
+        [
+          `1. batch([DELETE expired rate_limits, UPSERT rate_limits count=${rate.count}/${rate.limit}])`,
+          `2. batch([${liked ? 'INSERT OR IGNORE' : 'DELETE'} likes, SELECT COUNT(*) = ${count}])`,
+        ],
+        2,
+        4,
+      );
+
+      return new Response(JSON.stringify({ articleKey, targetType, targetId, liked, count }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+  }
+
+  async approveComment(id: string): Promise<void> {
+    const comment = this.comments.find((c) => c.id === id);
+    if (!comment || comment.status === 'approved') return;
+    const nowIso = new Date().toISOString();
+    comment.status = 'approved';
+    comment.updatedAt = nowIso;
+
+    let enqueued = 0;
+    if (comment.replyToId) {
+      const target = this.comments.find((c) => c.id === comment.replyToId);
+      if (
+        target &&
+        target.articleKey === comment.articleKey &&
+        target.status === 'approved' &&
+        !target.deletedAt &&
+        target.notifyOnReply &&
+        target.notificationEmail
+      ) {
+        const already = this.replyNotices.some(
+          (n) => n.commentId === comment.id && n.targetCommentId === target.id,
+        );
+        if (!already) {
+          const token = await browserHmacBase64Url(
+            `unsub:${target.id}:${target.notificationEmail.toLowerCase()}`,
+            this.#hmacSecret,
+          );
+          const unsubUrl = `https://comments.example.com/api/unsubscribe?comment_id=${encodeURIComponent(
+            target.id,
+          )}&token=${encodeURIComponent(token)}`;
+
+          this.replyNotices.unshift({
+            id: this.#nextNoticeId++,
+            commentId: comment.id,
+            targetCommentId: target.id,
+            articleKey: comment.articleKey,
+            recipientEmail: target.notificationEmail,
+            replierNickname: comment.nickname,
+            replyBody: comment.body,
+            status: 'pending',
+            attemptCount: 0,
+            unsubscribeToken: token,
+            unsubscribeUrl: unsubUrl,
+            createdAt: nowIso,
+            sentAt: null,
+          });
+          enqueued = 1;
+        }
+      }
+    }
+
+    this.#recordTelemetry(
+      `POST /api/admin/comments/${id}/approve`,
+      'write',
+      [
+        `1. UPDATE comments SET status='approved' WHERE id='${id}'`,
+        enqueued
+          ? `2. TRIGGER trg_comments_after_approve_reply_notice -> INSERT OR IGNORE reply_notices`
+          : `2. TRIGGER skipped (no opt-in reply target)`,
+      ],
+      1,
+      1 + enqueued * 2,
+    );
+  }
+
+  rejectOrDeleteComment(id: string, cascade = false): { mode: 'tombstoned' | 'deleted'; removedLikes: number } {
+    const comment = this.comments.find((c) => c.id === id);
+    if (!comment) return { mode: 'deleted', removedLikes: 0 };
+
+    const approvedChildren = this.comments.filter(
+      (c) => c.parentId === id && c.status === 'approved' && !c.deletedAt,
+    );
+
+    if (approvedChildren.length > 0 && !cascade) {
+      const nowIso = new Date().toISOString();
+      comment.nickname = '[deleted]';
+      comment.body = '[deleted]';
+      comment.notificationEmail = null;
+      comment.notifyOnReply = false;
+      comment.deletedAt = nowIso;
+      comment.updatedAt = nowIso;
+
+      const beforeLikes = this.likes.length;
+      this.likes = this.likes.filter((l) => !(l.targetType === 'comment' && l.targetId === id));
+      const removedLikes = beforeLikes - this.likes.length;
+
+      for (const notice of this.replyNotices) {
+        if (notice.targetCommentId === id && notice.status === 'pending') {
+          notice.status = 'cancelled';
+        }
+      }
+
+      this.#recordTelemetry(
+        `DELETE /api/admin/comments/${id} (tombstone)`,
+        'write',
+        [
+          `1. UPDATE comments SET nickname='[deleted]', body='[deleted]', deleted_at=now`,
+          `2. DELETE FROM likes WHERE target_type='comment' AND target_id='${id}' (-${removedLikes})`,
+          `3. UPDATE reply_notices SET status='cancelled' WHERE target_comment_id='${id}'`,
+        ],
+        1,
+        2 + removedLikes,
+      );
+      return { mode: 'tombstoned', removedLikes };
+    }
+
+    const doomedIds = new Set(
+      this.comments.filter((c) => c.id === id || c.parentId === id || c.replyToId === id).map((c) => c.id),
+    );
+    const beforeLikes = this.likes.length;
+    this.likes = this.likes.filter((l) => !(l.targetType === 'comment' && doomedIds.has(l.targetId)));
+    const removedLikes = beforeLikes - this.likes.length;
+
+    this.replyNotices = this.replyNotices.filter(
+      (n) => !doomedIds.has(n.commentId) && !doomedIds.has(n.targetCommentId),
+    );
+    this.comments = this.comments.filter((c) => !doomedIds.has(c.id));
+
+    this.#recordTelemetry(
+      `DELETE /api/admin/comments/${id}?cascade=${cascade}`,
+      'write',
+      [
+        `1. batch([DELETE orphaned likes (${removedLikes}), DELETE reply_notices, DELETE comments (${doomedIds.size})])`,
+      ],
+      1,
+      doomedIds.size + removedLikes,
+    );
+    return { mode: 'deleted', removedLikes };
+  }
+
+  flushNoticeQueue(): number {
+    if (this.readerMailProvider === 'none') return 0;
+    let sent = 0;
+    const nowIso = new Date().toISOString();
+    for (const notice of this.replyNotices) {
+      if (notice.status === 'pending') {
+        notice.status = 'sent';
+        notice.sentAt = nowIso;
+        sent += 1;
+      }
+    }
+    if (sent > 0) {
+      this.#recordTelemetry(
+        'Cron */5 * * * * (processReplyNoticesQueue)',
+        'cron',
+        [`1. UPDATE reply_notices SET status='sent' (${sent} email(s) via ${this.readerMailProvider})`],
+        sent,
+        sent,
+      );
+    }
+    return sent;
+  }
+
+  unsubscribeByTarget(commentId: string): boolean {
+    const comment = this.comments.find((c) => c.id === commentId);
+    if (!comment) return false;
+    comment.notificationEmail = null;
+    comment.notifyOnReply = false;
+    let cancelled = 0;
+    for (const notice of this.replyNotices) {
+      if (notice.targetCommentId === commentId && notice.status === 'pending') {
+        notice.status = 'cancelled';
+        cancelled += 1;
+      }
+    }
+    this.#recordTelemetry(
+      `GET /api/unsubscribe?comment_id=${commentId}`,
+      'write',
+      [
+        `1. Verify HMAC-SHA256 signature`,
+        `2. batch([UPDATE comments SET notification_email=NULL, notify_on_reply=0; UPDATE reply_notices SET status='cancelled' (${cancelled})])`,
+      ],
+      1,
+      1 + cancelled,
+    );
+    return true;
+  }
+}
+
+function getEl<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing DOM element #${id}`);
+  return el as T;
+}
+
+export function initWorkbench(): void {
+  const sim = new BrowserD1Simulator();
+  (window as unknown as { __D1_ANON_FETCH__: typeof fetch }).__D1_ANON_FETCH__ = (input, init) =>
+    sim.handleFetch(input, init);
+
+  registerD1AnonComments();
+
+  const params = new URLSearchParams(window.location.search);
+  let activeTab: 'thread' | 'capacity' = params.get('tab') === 'capacity' ? 'capacity' : 'thread';
+  let drawerOpen = params.get('drawer') === 'moderation';
+  let modFilter: 'pending' | 'approved' | 'all' = 'pending';
+  let activeRoute: 'zh' | 'en' = params.get('route') === 'en' ? 'en' : 'zh';
+  let theme: 'light' | 'dark' = params.get('theme') === 'dark' ? 'dark' : 'light';
+
+  const widget = getEl<D1AnonCommentsElement>('live-comment-widget');
+  widget.fetchImpl = (input, init) => sim.handleFetch(input, init);
+
+  const tabThreadBtn = getEl<HTMLButtonElement>('tab-btn-thread');
+  const tabCapacityBtn = getEl<HTMLButtonElement>('tab-btn-capacity');
+  const panelThread = getEl<HTMLElement>('panel-thread');
+  const panelCapacity = getEl<HTMLElement>('panel-capacity');
+  const drawerBtn = getEl<HTMLButtonElement>('open-moderation-btn');
+  const drawerOverlay = getEl<HTMLElement>('moderation-drawer-overlay');
+  const drawerCloseBtn = getEl<HTMLButtonElement>('close-moderation-btn');
+  const pendingBadge = getEl<HTMLElement>('pending-count-badge');
+  const routeToggleBtn = getEl<HTMLButtonElement>('route-toggle-btn');
+  const mailProviderToggleBtn = getEl<HTMLButtonElement>('mail-toggle-btn');
+  const themeToggleBtn = getEl<HTMLButtonElement>('theme-toggle-btn');
+  const resetSeedBtn = getEl<HTMLButtonElement>('reset-seed-btn');
+
+  // Capacity calculator inputs (default to 65k PV x 60% scroll -> 1V safe vs 3V over 100k limit!)
+  const capInputs: CapacityInput = {
+    dailyPageviews: 65_000,
+    widgetLoadRate: 0.6,
+    dailyComments: 25,
+    dailyLikeChanges: 90,
+    cronIntervalMinutes: 5,
+    avgApprovedCommentsPerPost: 15,
+    totalPosts: 140,
+    replyNoticeOptInRate: 0.25,
+  };
+
+  function syncTopUi(): void {
+    document.documentElement.setAttribute('data-theme', theme);
+    themeToggleBtn.textContent = theme === 'dark' ? 'Theme: Dark' : 'Theme: Light';
+    mailProviderToggleBtn.textContent =
+      sim.readerMailProvider === 'none'
+        ? 'Reader Mail: None (CF Free)'
+        : 'Reader Mail: Resend (Opt-In)';
+
+    const seed = createDemoSeedData();
+    const currentInputPath = activeRoute === 'en' ? seed.enPath : seed.zhPath;
+    const normalized = normalizeArticleKey(currentInputPath, ['en']);
+    routeToggleBtn.textContent =
+      activeRoute === 'en' ? 'Locale Route: /en/writing/...' : 'Locale Route: /writing/...';
+    getEl('article-path-badge').textContent = currentInputPath;
+    getEl('normalized-key-output').textContent = normalized;
+
+    // Show bilingual article preview headline
+    getEl('demo-post-title').textContent =
+      activeRoute === 'en'
+        ? 'Building an Anonymous Comments MVP with AI: Think It Through, Then Build It'
+        : '用 AI 做匿名评论 MVP：先想清楚，再让它实现';
+    getEl('demo-post-subtitle').textContent =
+      activeRoute === 'en'
+        ? 'English route (/en/...) strips its locale prefix to share the exact same D1 discussion thread and like counter.'
+        : '中文主路由与 /en/ 路由规范化为同一个 article_key，共用一套 D1 评论与点赞数据。';
+
+    if (widget.getAttribute('article-key') !== currentInputPath) {
+      widget.setAttribute('article-key', currentInputPath);
+    }
+    widget.setAttribute('lang', activeRoute === 'en' ? 'en' : 'zh-CN');
+
+    const pendingCount = sim.comments.filter((c) => c.status === 'pending').length;
+    pendingBadge.textContent = String(pendingCount);
+
+    tabThreadBtn.classList.toggle('active', activeTab === 'thread');
+    tabCapacityBtn.classList.toggle('active', activeTab === 'capacity');
+    panelThread.hidden = activeTab !== 'thread';
+    panelCapacity.hidden = activeTab !== 'capacity';
+
+    drawerOverlay.hidden = !drawerOpen;
+    drawerOverlay.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
+  }
+
+  function renderTelemetryAndStats(): void {
+    const approvedCount = sim.comments.filter(
+      (c) => c.status === 'approved' && c.deletedAt === null,
+    ).length;
+    const pendingCount = sim.comments.filter((c) => c.status === 'pending').length;
+    const cRate = sim.getRateStatus('comment');
+    const lRate = sim.getRateStatus('like');
+
+    getEl('kpi-batch-calls').textContent = String(sim.batchCallCount);
+    getEl('kpi-stmts').textContent = String(sim.totalStatements);
+    getEl('kpi-approved-pending').textContent = `${approvedCount} / ${pendingCount}`;
+    getEl('kpi-rate-status').textContent = `${cRate.used}/${cRate.limit}c · ${lRate.used}/${lRate.limit}l`;
+
+    const tableCounts = getEl('d1-table-counts');
+    tableCounts.textContent = `comments=${sim.comments.length} · likes=${sim.likes.length} · reply_notices=${sim.replyNotices.length} · rate_limits=${sim.rateBuckets.size}`;
+
+    const feedIds = ['telemetry-feed', 'drawer-telemetry-feed'];
+    for (const id of feedIds) {
+      const container = document.getElementById(id);
+      if (!container) continue;
+      container.replaceChildren();
+      if (sim.telemetryLog.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'muted-sm';
+        empty.textContent = 'Waiting for Worker API traffic...';
+        container.appendChild(empty);
+        continue;
+      }
+      for (const entry of sim.telemetryLog.slice(0, 5)) {
+        const item = document.createElement('div');
+        item.className = 'telemetry-entry';
+
+        const top = document.createElement('div');
+        top.className = 'telemetry-top';
+        const ep = document.createElement('strong');
+        ep.textContent = `${entry.endpoint}`;
+        const pill = document.createElement('span');
+        pill.className = 'mini-pill';
+        pill.textContent = `${entry.mode} · ${entry.statements.length} stmts · ${entry.rowsRead}R/${entry.rowsWritten}W`;
+        top.append(ep, pill);
+        item.appendChild(top);
+
+        const list = document.createElement('ul');
+        list.className = 'sql-list';
+        for (const sql of entry.statements) {
+          const li = document.createElement('li');
+          li.textContent = sql;
+          list.appendChild(li);
+        }
+        item.appendChild(list);
+        container.appendChild(item);
+      }
+    }
+  }
+
+  function renderModerationDrawer(): void {
+    const filterButtons = document.querySelectorAll<HTMLButtonElement>('[data-mod-filter]');
+    filterButtons.forEach((btn) => {
+      const val = btn.dataset.modFilter;
+      btn.classList.toggle('active', val === modFilter);
+    });
+
+    const listEl = getEl('moderation-queue-list');
+    listEl.replaceChildren();
+
+    const filtered = sim.comments.filter((c) => {
+      if (modFilter === 'all') return true;
+      return c.status === modFilter;
+    });
+
+    if (filtered.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'muted-sm';
+      p.textContent = `No comments in "${modFilter}" queue.`;
+      listEl.appendChild(p);
+    } else {
+      for (const c of filtered) {
+        const card = document.createElement('div');
+        card.className = 'mod-card';
+
+        const head = document.createElement('div');
+        head.className = 'mod-card-head';
+
+        const left = document.createElement('div');
+        left.className = 'mod-meta';
+        const nameEl = document.createElement('strong');
+        nameEl.textContent = c.deletedAt ? '[deleted]' : c.nickname;
+        const statusBadge = document.createElement('span');
+        statusBadge.className = `status-pill status-${c.deletedAt ? 'deleted' : c.status}`;
+        statusBadge.textContent = c.deletedAt ? 'tombstone' : c.status;
+        const sourceBadge = document.createElement('span');
+        sourceBadge.className = 'mini-pill';
+        sourceBadge.textContent = c.source;
+        left.append(nameEl, statusBadge, sourceBadge);
+
+        if (c.notifyOnReply && c.notificationEmail) {
+          const emailBadge = document.createElement('span');
+          emailBadge.className = 'mini-pill';
+          emailBadge.textContent = `opt-in: ${maskEmail(c.notificationEmail)}`;
+          left.appendChild(emailBadge);
+        }
+
+        const timeEl = document.createElement('span');
+        timeEl.className = 'muted-sm';
+        timeEl.textContent = c.createdAt.slice(0, 16).replace('T', ' ');
+        head.append(left, timeEl);
+        card.appendChild(head);
+
+        if (c.replyToId) {
+          const replyNote = document.createElement('div');
+          replyNote.className = 'muted-sm';
+          replyNote.textContent = `Reply to comment ${c.replyToId} (parent: ${c.parentId})`;
+          card.appendChild(replyNote);
+        }
+
+        const bodyEl = document.createElement('p');
+        bodyEl.className = 'mod-body';
+        bodyEl.textContent = c.deletedAt ? '[deleted]' : c.body;
+        card.appendChild(bodyEl);
+
+        const actions = document.createElement('div');
+        actions.className = 'mod-actions';
+
+        if (c.status === 'pending') {
+          const approveBtn = document.createElement('button');
+          approveBtn.type = 'button';
+          approveBtn.className = 'btn btn-sm btn-primary';
+          approveBtn.textContent = 'Approve & Publish';
+          approveBtn.dataset.action = 'approve';
+          approveBtn.dataset.id = c.id;
+          approveBtn.addEventListener('click', () => {
+            void (async () => {
+              await sim.approveComment(c.id);
+              renderAll();
+              await widget.loadThread();
+            })();
+          });
+          actions.appendChild(approveBtn);
+        }
+
+        const hasApprovedChildren = sim.comments.some(
+          (child) => child.parentId === c.id && child.status === 'approved' && !child.deletedAt,
+        );
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'btn btn-sm btn-danger';
+        deleteBtn.textContent =
+          c.status === 'pending'
+            ? 'Reject & Delete'
+            : hasApprovedChildren && !c.deletedAt
+              ? 'Tombstone ([deleted])'
+              : 'Delete & Prune Likes';
+        deleteBtn.dataset.action = 'delete';
+        deleteBtn.dataset.id = c.id;
+        deleteBtn.addEventListener('click', () => {
+          void (async () => {
+            sim.rejectOrDeleteComment(c.id, false);
+            renderAll();
+            await widget.loadThread();
+          })();
+        });
+        actions.appendChild(deleteBtn);
+
+        if (hasApprovedChildren) {
+          const cascadeBtn = document.createElement('button');
+          cascadeBtn.type = 'button';
+          cascadeBtn.className = 'btn btn-sm';
+          cascadeBtn.textContent = 'Cascade Purge Thread';
+          cascadeBtn.addEventListener('click', () => {
+            void (async () => {
+              sim.rejectOrDeleteComment(c.id, true);
+              renderAll();
+              await widget.loadThread();
+            })();
+          });
+          actions.appendChild(cascadeBtn);
+        }
+
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      }
+    }
+
+    // Mail Inspector: Owner Alert + Reply Notices + Unsubscribe Token
+    const mailBox = getEl('mail-inspector-box');
+    mailBox.replaceChildren();
+
+    const latestAlert = sim.ownerAlerts[0];
+    if (latestAlert) {
+      const alertCard = document.createElement('div');
+      alertCard.className = 'mail-preview-card';
+      const title = document.createElement('div');
+      title.className = 'mail-preview-title';
+      title.textContent = `Owner Alert (${latestAlert.transport})`;
+      const pre = document.createElement('pre');
+      pre.className = 'mail-pre';
+      pre.textContent = `Subject: [d1-anon-comments] Pending comment on ${latestAlert.articleKey}\nAuthor: ${latestAlert.nickname} (${latestAlert.commentId})\nBody: ${latestAlert.body}`;
+      alertCard.append(title, pre);
+      mailBox.appendChild(alertCard);
+    }
+
+    const noticesHeader = document.createElement('div');
+    noticesHeader.className = 'notices-head';
+    const noticesTitle = document.createElement('strong');
+    noticesTitle.textContent = `Reader Reply Notification Queue (${sim.replyNotices.length})`;
+    const flushBtn = document.createElement('button');
+    flushBtn.type = 'button';
+    flushBtn.className = 'btn btn-sm btn-primary';
+    flushBtn.id = 'flush-cron-btn';
+    flushBtn.textContent = 'Run Cron Flush (*/5)';
+    flushBtn.disabled = !sim.replyNotices.some((n) => n.status === 'pending') || sim.readerMailProvider === 'none';
+    flushBtn.addEventListener('click', () => {
+      sim.flushNoticeQueue();
+      renderAll();
+    });
+    noticesHeader.append(noticesTitle, flushBtn);
+    mailBox.appendChild(noticesHeader);
+
+    if (sim.replyNotices.length === 0) {
+      const hint = document.createElement('p');
+      hint.className = 'muted-sm';
+      hint.textContent =
+        'No reply notices queued yet. Approve Kenji T.’s pending reply above to fire the D1 AFTER UPDATE trigger and generate a signed unsubscribe email.';
+      mailBox.appendChild(hint);
+    } else {
+      for (const notice of sim.replyNotices) {
+        const card = document.createElement('div');
+        card.className = 'mail-preview-card';
+
+        const top = document.createElement('div');
+        top.className = 'mail-preview-title';
+        top.textContent = `Notice #${notice.id} · status=${notice.status} · to=${maskEmail(notice.recipientEmail)}`;
+
+        const pre = document.createElement('pre');
+        pre.className = 'mail-pre';
+        pre.textContent =
+          `To: ${notice.recipientEmail}\n` +
+          `Subject: New reply to your comment on ${notice.articleKey}\n` +
+          `Body: ${notice.replierNickname} replied: "${notice.replyBody}"\n` +
+          `HMAC-SHA256 Unsubscribe URL:\n${notice.unsubscribeUrl}`;
+
+        card.append(top, pre);
+
+        const targetComment = sim.comments.find((c) => c.id === notice.targetCommentId);
+        if (targetComment?.notificationEmail) {
+          const unsubBtn = document.createElement('button');
+          unsubBtn.type = 'button';
+          unsubBtn.className = 'btn btn-sm';
+          unsubBtn.textContent = 'Simulate Reader Clicking Unsubscribe Link';
+          unsubBtn.addEventListener('click', () => {
+            sim.unsubscribeByTarget(notice.targetCommentId);
+            renderAll();
+          });
+          card.appendChild(unsubBtn);
+        } else {
+          const done = document.createElement('div');
+          done.className = 'muted-sm';
+          done.textContent = 'Unsubscribed: notification_email wiped to NULL and pending notices cancelled.';
+          card.appendChild(done);
+        }
+
+        mailBox.appendChild(card);
+      }
+    }
+  }
+
+  function renderCapacityCalculator(): void {
+    const report = computeCapacityBudget(capInputs);
+
+    const setBar = (id: string, pct: number) => {
+      const el = getEl(id);
+      const clamped = Math.min(100, pct);
+      el.style.width = `${clamped}%`;
+      el.classList.toggle('bar-danger', pct > 100);
+      el.classList.toggle('bar-warn', pct > 80 && pct <= 100);
+    };
+
+    getEl('cap-effective-v').textContent = `${report.effectiveWidgetLoadsV.toLocaleString()} loads/day`;
+    getEl('cap-saved-req').textContent = `-${report.requestsSavedPerDay.toLocaleString()} Worker req/day`;
+    getEl('cap-saved-reads').textContent = `-${report.rowsReadSavedPerDay.toLocaleString()} D1 rows_read/day`;
+    getEl('cap-db-size').textContent = `${Math.round(report.estimatedDbBytes / 1024)} KB (${report.estimatedDbUtilizationPct}% of 500 MB)`;
+
+    // 1V card
+    getEl('cap-1v-req').textContent = `${report.batched1V.workerRequestsPerDay.toLocaleString()} / 100,000 (${report.batched1V.workerRequestUtilizationPct}%)`;
+    setBar('bar-1v-req', report.batched1V.workerRequestUtilizationPct);
+    getEl('cap-1v-read').textContent = `${report.batched1V.d1RowsReadPerDay.toLocaleString()} / 5,000,000 (${report.batched1V.d1RowsReadUtilizationPct}%)`;
+    setBar('bar-1v-read', report.batched1V.d1RowsReadUtilizationPct);
+    getEl('cap-1v-write').textContent = `${report.batched1V.d1RowsWrittenPerDay.toLocaleString()} / 100,000 (${report.batched1V.d1RowsWrittenUtilizationPct}%)`;
+    setBar('bar-1v-write', report.batched1V.d1RowsWrittenUtilizationPct);
+    const badge1v = getEl('badge-1v-status');
+    badge1v.textContent = report.batched1V.exceedsFreeTier ? 'EXCEEDS FREE TIER' : 'WITHIN FREE TIER';
+    badge1v.className = `status-pill ${report.batched1V.exceedsFreeTier ? 'status-deleted' : 'status-approved'}`;
+
+    // 3V card
+    getEl('cap-3v-req').textContent = `${report.naive3V.workerRequestsPerDay.toLocaleString()} / 100,000 (${report.naive3V.workerRequestUtilizationPct}%)`;
+    setBar('bar-3v-req', report.naive3V.workerRequestUtilizationPct);
+    getEl('cap-3v-read').textContent = `${report.naive3V.d1RowsReadPerDay.toLocaleString()} / 5,000,000 (${report.naive3V.d1RowsReadUtilizationPct}%)`;
+    setBar('bar-3v-read', report.naive3V.d1RowsReadUtilizationPct);
+    getEl('cap-3v-write').textContent = `${report.naive3V.d1RowsWrittenPerDay.toLocaleString()} / 100,000 (${report.naive3V.d1RowsWrittenUtilizationPct}%)`;
+    setBar('bar-3v-write', report.naive3V.d1RowsWrittenUtilizationPct);
+    const badge3v = getEl('badge-3v-status');
+    badge3v.textContent = report.naive3V.exceedsFreeTier ? 'BREACHES FREE TIER' : 'WITHIN FREE TIER';
+    badge3v.className = `status-pill ${report.naive3V.exceedsFreeTier ? 'status-deleted' : 'status-approved'}`;
+
+    const warnBox = getEl('cap-warnings-list');
+    warnBox.replaceChildren();
+    const allWarnings = [...report.naive3V.warnings, ...report.batched1V.warnings];
+    if (allWarnings.length === 0) {
+      const ok = document.createElement('p');
+      ok.className = 'muted-sm';
+      ok.textContent = 'Both configurations stay under Cloudflare Free Tier limits at this traffic level.';
+      warnBox.appendChild(ok);
+    } else {
+      for (const w of allWarnings) {
+        const div = document.createElement('div');
+        div.className = 'warn-line';
+        div.textContent = w;
+        warnBox.appendChild(div);
+      }
+    }
+  }
+
+  function renderAll(): void {
+    syncTopUi();
+    renderTelemetryAndStats();
+    renderModerationDrawer();
+    renderCapacityCalculator();
+  }
+
+  // Bind controls
+  tabThreadBtn.addEventListener('click', () => {
+    activeTab = 'thread';
+    syncTopUi();
+  });
+  tabCapacityBtn.addEventListener('click', () => {
+    activeTab = 'capacity';
+    syncTopUi();
+    renderCapacityCalculator();
+  });
+  drawerBtn.addEventListener('click', () => {
+    drawerOpen = true;
+    renderAll();
+  });
+  drawerCloseBtn.addEventListener('click', () => {
+    drawerOpen = false;
+    syncTopUi();
+  });
+  drawerOverlay.addEventListener('click', (e) => {
+    if (e.target === drawerOverlay) {
+      drawerOpen = false;
+      syncTopUi();
+    }
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-mod-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const f = btn.dataset.modFilter;
+      if (f === 'pending' || f === 'approved' || f === 'all') {
+        modFilter = f;
+        renderModerationDrawer();
+      }
+    });
+  });
+
+  routeToggleBtn.addEventListener('click', () => {
+    activeRoute = activeRoute === 'zh' ? 'en' : 'zh';
+    syncTopUi();
+  });
+  mailProviderToggleBtn.addEventListener('click', () => {
+    sim.readerMailProvider = sim.readerMailProvider === 'none' ? 'resend' : 'none';
+    syncTopUi();
+    renderModerationDrawer();
+    void widget.loadThread();
+  });
+  themeToggleBtn.addEventListener('click', () => {
+    theme = theme === 'light' ? 'dark' : 'light';
+    syncTopUi();
+  });
+  resetSeedBtn.addEventListener('click', () => {
+    sim.reset();
+    renderAll();
+    void widget.loadThread();
+  });
+
+  window.addEventListener('d1-anon:hydrated', () => renderTelemetryAndStats());
+  window.addEventListener('d1-anon:like-updated', () => renderTelemetryAndStats());
+  widget.addEventListener('d1-anon:submitted', () => renderAll());
+
+  // Wire Capacity Sliders
+  const bindSlider = (
+    sliderId: string,
+    labelId: string,
+    initial: number,
+    format: (v: number) => string,
+    apply: (v: number) => void,
+  ) => {
+    const input = getEl<HTMLInputElement>(sliderId);
+    const label = getEl<HTMLElement>(labelId);
+    input.value = String(initial);
+    label.textContent = format(initial);
+    input.addEventListener('input', () => {
+      const num = Number(input.value);
+      apply(num);
+      label.textContent = format(num);
+      renderCapacityCalculator();
+    });
+  };
+
+  const syncSlidersFromCapInputs = () => {
+    (getEl<HTMLInputElement>('slider-pv')).value = String(capInputs.dailyPageviews);
+    getEl('val-pv').textContent = capInputs.dailyPageviews.toLocaleString();
+    (getEl<HTMLInputElement>('slider-scroll')).value = String(Math.round(capInputs.widgetLoadRate * 100));
+    getEl('val-scroll').textContent = `${Math.round(capInputs.widgetLoadRate * 100)}%`;
+    (getEl<HTMLInputElement>('slider-comments')).value = String(capInputs.dailyComments);
+    getEl('val-comments').textContent = String(capInputs.dailyComments);
+    (getEl<HTMLInputElement>('slider-likes')).value = String(capInputs.dailyLikeChanges);
+    getEl('val-likes').textContent = String(capInputs.dailyLikeChanges);
+    (getEl<HTMLInputElement>('slider-avg-comments')).value = String(capInputs.avgApprovedCommentsPerPost);
+    getEl('val-avg-comments').textContent = String(capInputs.avgApprovedCommentsPerPost);
+    (getEl<HTMLInputElement>('slider-posts')).value = String(capInputs.totalPosts);
+    getEl('val-posts').textContent = String(capInputs.totalPosts);
+    (getEl<HTMLSelectElement>('select-cron')).value = String(capInputs.cronIntervalMinutes);
+  };
+
+  bindSlider(
+    'slider-pv',
+    'val-pv',
+    capInputs.dailyPageviews,
+    (v) => v.toLocaleString(),
+    (v) => {
+      capInputs.dailyPageviews = v;
+    },
+  );
+  bindSlider(
+    'slider-scroll',
+    'val-scroll',
+    Math.round(capInputs.widgetLoadRate * 100),
+    (v) => `${v}%`,
+    (v) => {
+      capInputs.widgetLoadRate = v / 100;
+    },
+  );
+  bindSlider(
+    'slider-comments',
+    'val-comments',
+    capInputs.dailyComments,
+    (v) => String(v),
+    (v) => {
+      capInputs.dailyComments = v;
+    },
+  );
+  bindSlider(
+    'slider-likes',
+    'val-likes',
+    capInputs.dailyLikeChanges,
+    (v) => String(v),
+    (v) => {
+      capInputs.dailyLikeChanges = v;
+    },
+  );
+  bindSlider(
+    'slider-avg-comments',
+    'val-avg-comments',
+    capInputs.avgApprovedCommentsPerPost,
+    (v) => String(v),
+    (v) => {
+      capInputs.avgApprovedCommentsPerPost = v;
+    },
+  );
+  bindSlider(
+    'slider-posts',
+    'val-posts',
+    capInputs.totalPosts,
+    (v) => String(v),
+    (v) => {
+      capInputs.totalPosts = v;
+    },
+  );
+
+  const cronSelect = getEl<HTMLSelectElement>('select-cron');
+  cronSelect.addEventListener('change', () => {
+    capInputs.cronIntervalMinutes = Number(cronSelect.value);
+    renderCapacityCalculator();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      if (p === 'blog') {
+        capInputs.dailyPageviews = 10_000;
+        capInputs.widgetLoadRate = 0.35;
+        capInputs.dailyComments = 8;
+        capInputs.dailyLikeChanges = 25;
+        capInputs.avgApprovedCommentsPerPost = 10;
+        capInputs.totalPosts = 80;
+      } else if (p === 'spike') {
+        capInputs.dailyPageviews = 65_000;
+        capInputs.widgetLoadRate = 0.6;
+        capInputs.dailyComments = 25;
+        capInputs.dailyLikeChanges = 90;
+        capInputs.avgApprovedCommentsPerPost = 15;
+        capInputs.totalPosts = 140;
+      } else if (p === 'viral') {
+        capInputs.dailyPageviews = 140_000;
+        capInputs.widgetLoadRate = 0.55;
+        capInputs.dailyComments = 120;
+        capInputs.dailyLikeChanges = 450;
+        capInputs.avgApprovedCommentsPerPost = 28;
+        capInputs.totalPosts = 200;
+      }
+      syncSlidersFromCapInputs();
+      renderCapacityCalculator();
+    });
+  });
+
+  renderAll();
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initWorkbench());
+  } else {
+    initWorkbench();
+  }
+}

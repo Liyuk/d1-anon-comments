@@ -1,0 +1,50 @@
+{
+  "name": "d1-anon-comments",
+  "version": "1.0.0",
+  "description": "Drop-in Cloudflare Workers + D1 anonymous comments and likes kit for static blogs: zero login, moderation-first, env.DB.batch single-request reads, salted IP rate limits, and reply alerts.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "d1-anon-comments": "./bin/d1-anon-comments.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker/index.ts",
+    "./article-key": "./src/shared/article-key.ts",
+    "./capacity": "./src/shared/capacity.ts",
+    "./testing": "./src/testing/d1-memory.ts",
+    "./migration/giscus": "./src/migration/giscus.ts",
+    "./web": "./packages/web/d1-anon-comments.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.web.json",
+    "test": "node --test tests/*.test.ts",
+    "build:demo": "node ./scripts/build-demo.mjs",
+    "ci": "npm run typecheck && npm test && npm run build:demo"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "cloudflare-d1",
+    "comments",
+    "likes",
+    "static-site",
+    "astro",
+    "giscus-alternative",
+    "cusdis-alternative",
+    "moderation",
+    "anonymous"
+  ],
+  "author": "Liyuk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liyuk/d1-anon-comments.git"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3"
+  }
+}

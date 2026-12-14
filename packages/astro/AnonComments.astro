@@ -1,0 +1,66 @@
+---
+/**
+ * Zero-SSR drop-in Astro component for static builds (`output: 'static'`),
+ * compatible with astro-fourfold, GitHub Pages, and Cloudflare Pages.
+ *
+ * Unlike SSR-coupled comment plugins, this component renders pure static HTML
+ * containing `<d1-anon-comments>` (and optional standalone `<d1-article-like>`).
+ */
+export interface Props {
+  /** Base URL of your deployed Cloudflare Worker API (e.g. https://comments.example.com). */
+  apiBase: string;
+  /** Optional explicit pathname/URL; defaults to Astro.url.pathname. */
+  articleKey?: string;
+  /** Comma-separated locale prefixes stripped so bilingual routes share one thread. */
+  locales?: string;
+  /** UI copy locale ('en' | 'zh-CN'). */
+  locale?: string;
+  /** Load immediately instead of waiting for IntersectionObserver near viewport. */
+  eager?: boolean;
+  /** Optional standalone article-like widget hydrated from the same 1V thread request. */
+  showArticleLike?: boolean;
+  /** Public module path where compiled `d1-anon-comments.js` is served. */
+  scriptSrc?: string;
+}
+
+const {
+  apiBase,
+  articleKey = Astro.url.pathname,
+  locales = 'en',
+  locale = 'zh-CN',
+  eager = false,
+  showArticleLike = false,
+  scriptSrc = '/scripts/d1-anon-comments.js',
+} = Astro.props;
+---
+
+<section class="d1-anon-astro-slot" data-d1-anon-wrapper>
+  {showArticleLike && (
+    <div class="d1-anon-like-row">
+      <d1-article-like
+        api-base={apiBase}
+        article-key={articleKey}
+        locales={locales}
+      ></d1-article-like>
+    </div>
+  )}
+
+  <d1-anon-comments
+    api-base={apiBase}
+    article-key={articleKey}
+    locales={locales}
+    lang={locale}
+    eager={eager ? 'true' : undefined}
+  ></d1-anon-comments>
+</section>
+
+<script type="module" src={scriptSrc}></script>
+
+<style>
+  .d1-anon-astro-slot {
+    margin-top: 2rem;
+  }
+  .d1-anon-like-row {
+    margin-bottom: 1rem;
+  }
+</style>

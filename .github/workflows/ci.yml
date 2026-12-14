@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Strict TypeScript typecheck (Node, Worker, and Web)
+        run: npm run typecheck
+
+      - name: Run Node 24 test suite
+        run: npm test
+
+      - name: Rebuild deterministic demo workbench
+        run: npm run build:demo
+
+      - name: Verify CLI and demo artifacts
+        run: |
+          node bin/d1-anon-comments.mjs --help
+          node bin/d1-anon-comments.mjs budget --pv 65000 --load-rate 0.6 --json > /dev/null
+          test -f docs/index.html
+          test -f docs/.nojekyll
+          test -f docs/app/packages/web/d1-anon-comments.js
+          test -f docs/app/src/demo/workbench.js

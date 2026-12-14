@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "d1-anon-comments-worker",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "d1_anon_comments",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "OWNER_EMAIL_SEND",
+      "destination_address": "owner@example.com"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "SITE_PUBLIC_ORIGIN": "https://example.com",
+    "ALLOWED_ORIGINS": "https://example.com",
+    "ARTICLE_LOCALES": "en",
+    "OWNER_EMAIL": "owner@example.com",
+    "FROM_EMAIL": "comments@example.com",
+    "READER_MAIL_PROVIDER": "none",
+    "MIN_ELAPSED_SUBMIT_MS": "3000"
+  }
+  // Set secrets via `wrangler secret put`:
+  // - IP_HASH_SALT
+  // - ADMIN_TOKEN
+  // - UNSUBSCRIBE_SECRET
+  // - MOUNT_TOKEN_SECRET
+  // Optional reader reply email secrets (when READER_MAIL_PROVIDER != "none"):
+  // - RESEND_API_KEY (or MAILCHANNELS_API_KEY / READER_MAIL_WEBHOOK_URL)
+  // Optional escalation:
+  // - TURNSTILE_SECRET_KEY
+}
