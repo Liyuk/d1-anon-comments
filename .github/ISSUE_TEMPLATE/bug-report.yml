@@ -1,0 +1,38 @@
+name: Bug Report
+description: Report a reproducible bug in the Cloudflare Worker API, D1 schema, Web Component, or CLI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area
+      options:
+        - Worker API (src/worker/)
+        - D1 Schema / Triggers (migrations/0001_init.sql)
+        - Web Component (<d1-anon-comments> / <d1-article-like>)
+        - Astro Wrapper (packages/astro/AnonComments.astro)
+        - CLI / Giscus Migrator / Capacity Calculator
+        - Interactive Workshop (docs/)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package / Node / Wrangler Version
+      placeholder: "e.g., d1-anon-comments v1.2.0, Node 24.18.0, wrangler 4.x"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps
+      description: Include request payloads, article_key paths, or wrangler.toml vars (redact all secrets/tokens).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true

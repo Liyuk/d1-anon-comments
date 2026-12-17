@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/Liyuk/d1-anon-comments/security/advisories/new
+    about: Report security issues privately instead of opening a public bug report.
+  - name: Astro Ecosystem Distribution Playbook (Issue #1)
+    url: https://github.com/Liyuk/d1-anon-comments/issues/1
+    about: Track Astro Integrations directory, astro-fourfold recipe, and npm launch tasks.
+  - name: Live Cloudflare Edge Workshop & Capacity Calculator
+    url: https://liyuk.github.io/d1-anon-comments/
+    about: Test comment posting, moderation, salted-IP rate limits, and 1V vs 3V free-tier math in your browser.

@@ -253,7 +253,7 @@ interface PendingNoticeJoinedRow {
 }
 
 export function buildUnsubscribeSecret(env: WorkerEnv): string {
-  return env.UNSUBSCRIBE_SECRET || env.IP_HASH_SALT;
+  return env.UNSUBSCRIBE_SECRET || env.IP_HASH_SALT || env.IP_SALT || '';
 }
 
 export async function processReplyNoticesQueue(

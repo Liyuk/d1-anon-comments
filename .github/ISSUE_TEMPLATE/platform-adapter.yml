@@ -1,0 +1,44 @@
+name: Platform Adapter / Integration Request
+description: Propose or request a static-site component wrapper, Astro theme recipe, or reply transport.
+title: "[Adapter]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to request or propose a zero-SSR integration wrapper (e.g. `astro-fourfold`, Hugo, Eleventy, Hexo) or an optional `ReaderReplyTransport`.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Integration Category
+      options:
+        - Astro static layout / theme recipe
+        - Static site generator wrapper (Hugo / 11ty / Hexo / Zola)
+        - Reader reply notification transport
+        - Migration helper (Giscus / Cusdis / Disqus / JSON)
+    validations:
+      required: true
+  - type: textarea
+    id: target
+    attributes:
+      label: Target Framework or Transport
+      description: Link to the theme, static site generator, or API documentation.
+      placeholder: "e.g., astro-fourfold output: 'static' post layout, or Postmark webhook transport"
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected Integration Workflow
+      description: How should the user drop it in, and what configuration/secrets should stay minimal?
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Repository Invariants
+      options:
+        - label: Preserves zero external runtime dependencies and plain-text `.textContent` rendering
+          required: true
+        - label: Preserves single-request `1V` hydration and canonical `normalizeArticleKey`
+          required: false

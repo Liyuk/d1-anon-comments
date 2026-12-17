@@ -86,6 +86,7 @@ export interface ReaderReplyTransport {
 export interface WorkerEnv {
   DB: D1Database;
   IP_HASH_SALT: string;
+  IP_SALT?: string;
   ADMIN_TOKEN?: string;
   UNSUBSCRIBE_SECRET?: string;
   MOUNT_TOKEN_SECRET?: string;

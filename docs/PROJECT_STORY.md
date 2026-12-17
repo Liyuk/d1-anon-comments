@@ -19,7 +19,7 @@ tags: [open-source, typescript, static-site, privacy, community, capacity-planni
 translationKey: 2026/12/d1-anon-comments
 ---
 
-[GitHub 仓库](https://github.com/Liyuk/d1-anon-comments) · [在线交互工作台与容量测算器（Seed = 20261214）](https://liyuk.github.io/d1-anon-comments/) · [v1.1.0 发布说明](https://github.com/Liyuk/d1-anon-comments/releases/tag/v1.1.0)
+[GitHub 仓库](https://github.com/Liyuk/d1-anon-comments) · [在线 Cloudflare 边缘工作坊与容量测算器](https://liyuk.github.io/d1-anon-comments/) · [v1.2.0 发布说明](https://github.com/Liyuk/d1-anon-comments/releases/tag/v1.2.0)
 
 十月底写[《用 AI 做匿名评论 MVP：先想清楚，再让它实现》](https://liyuk.com/writing/2026/10/comments-and-likes-for-a-static-blog/)时，我在博客预览环境搭了一套 Cloudflare Workers + D1 的匿名评论与点赞原型，最后却把生产站点留在了 Giscus 上。那篇文章讨论的是“动手前怎么用约束框住需求”，但原型代码当时直接耦合在博客仓库的功能开关里，还留着一个删评论可能产生孤儿数据的已知边界，也没有做成能给别人直接接进静态站点的独立包。
 
@@ -73,19 +73,19 @@ flowchart LR
 4. **为什么宁愿只渲染纯文本 `textContent`，也不用 DOMPurify / sanitize-html 支持 Markdown？**  
    2026 年 12 月 Waline 客户端刚刚披露了存储在 `@waline/client <= 3.16.3` 里的 `CVE-2026-64671` 跨站脚本漏洞。对于不需要贴长代码块的个人博客轻量讨论，把客户端 `<d1-anon-comments>` 锁死在浏览器原生 `.textContent` 上，能直接绕开一整类 HTML 清洗器逃逸风险，也把 gzip 体积压到 `8.5 KB` 左右。
 
-## 用 `Seed = 20261214` 跑通线上演练场与容量测算
+## 用线上边缘工作坊跑通全链路与容量测算
 
-为了不依赖真实 Cloudflare 账户就能把全链路跑一遍，仓库带了基于 `node:sqlite` 的内存 D1 适配器（`src/testing/d1-memory.ts`），在纯静态演示页 [`docs/index.html`](https://liyuk.github.io/d1-anon-comments/) 里则内置了同构的浏览器 D1 模拟器，装入确定性数据（`Seed = 20261214`）：3 条由 Giscus GraphQL 导入的中文/英文历史讨论、2 条匿名已审核评论（其中 Alice Lin 勾选了回复通知）、2 条待审核提交（Kenji T. 的有效回复与一条垃圾外链），以及 28 个文章赞和 18 个评论赞。
+为了不依赖真实 Cloudflare 账户就能把全链路跑一遍，仓库带了基于 `node:sqlite` 的内存 D1 适配器（`src/testing/d1-memory.ts`），在纯静态演示页 [`docs/index.html`](https://liyuk.github.io/d1-anon-comments/) 里则内置了同构的浏览器 D1 模拟器，装入一组确定性的可复现示例数据：3 条由 Giscus GraphQL 导入的中文/英文历史讨论、2 条匿名已审核评论（其中 Alice Lin 勾选了回复通知）、2 条待审核提交（Kenji T. 的有效回复与一条垃圾外链），以及 28 个文章赞和 18 个评论赞。
 
-![在线交互工作台中文主视图，展示 3 秒产品价值横幅、三步部署速查卡、d1-anon-comments 评论表单与前端居中的站主审核入口](./screenshots/hero-zh.webp)
-*主视图（支持 `?lang=zh|en` 全双语切换）：首屏直接展示“5 分钟给 Astro 静态博客加上零登录匿名评论与点赞”价值定位、三步部署速查卡、`comment-101-engine` 架构交叉链接、评论点赞交互区与站主审核入口；底层 `env.DB.batch` SQL 追踪则移入独立的「开发者 SQL 与批处理遥测」标签页。*
+![Cloudflare 边缘工作坊中文主视图，展示真实静态博客文章嵌入预览、d1-anon-comments 评论表单、一键复制部署指南入口与加盐 IP 限流探针](./screenshots/hero-zh.webp)
+*主视图（支持 `?lang=zh|en` 全双语切换）：以温润石纸底色（`#FAFAF9`）与 Cloudflare 橙（`#D95B16`）高对比风格将左侧框定为真实的静态博客文章与文末评论流，右侧提供「接入我的博客」一键复制部署指南弹窗（覆盖 `wrangler d1 create` + `migrations/0001_init.sql`、`wrangler.toml` 绑定、`astro-fourfold` `<Comments slug={slug} />` 以及 `ADMIN_TOKEN` / `IP_SALT` Secret）、站主审核入口、通知通道切换（Resend / Webhook / 关闭）与加盐 IP 429 限流探针；底层 `env.DB.batch` SQL 追踪则收进独立的「SQL 与批处理追踪」标签页。*
 
-打开右上角或右侧控制区的 **站主审核** 抽屉后，可以直接对两类待审记录执行批准或删除。批准 Kenji T. 的回复时，触发器立即把通知写进 `reply_notices`，点击 **执行定时投递 (*/5)** 可以看到带 **HMAC-SHA256 退订链接** 的完整回复邮件载荷；点一下模拟退订按钮，就会清除目标评论里的 `notification_email` 并把未发出的通知标记为 `cancelled`。
+打开右上角或右侧控制区的 **站主审核** 抽屉后，可以直接对两类待审记录执行批准或删除。批准 Kenji T. 的回复时，触发器立即把通知写进 `reply_notices`，点击 **执行定时投递 (*/5)** 可以看到带 **HMAC-SHA256 退订链接** 的完整回复邮件或 Webhook JSON 载荷；点一下模拟退订按钮，就会清除目标评论里的 `notification_email` 并把未发出的通知标记为 `cancelled`。
 
 ![站主审核抽屉打开状态，展示待审核评论、send_email 站主提醒预览、已发送的读者回复通知与 HMAC 退订链接、以及 D1 批处理追踪](./screenshots/moderation-drawer.webp)
 *站主审核抽屉：一次操作里把“是否公开内容（`comments.status`）”和“是否成功投递邮件（`reply_notices.status`）”严格隔离开。*
 
-切换到 **免费额度测算**（`Free-Tier Capacity Calculator`）标签页（对应 CLI 命令 `node bin/d1-anon-comments.mjs budget`），可以按日均浏览量、滚动加载率、每日新评论数、点赞频次和 Cron 间隔对比免费额度消耗。在默认模拟的 **65,000 PV/天、60% 滚动到达率**（`V = 39,000` 次组件加载）场景下，未合并的 `3V` 方案一天消耗 `117,431` 次 Worker 请求，直接撞穿 10 万次免费墙，且无复合索引扫表会导致 D1 行读取超过 `4,329` 万行（上限 `500` 万）；而 `1V` 批处理加三个复合索引只占请求额度的 `39.43%`（`39,431` 次）和读取额度的 `29.27%`（`146` 万行）。
+切换到 **免费额度测算**（`Free-Tier Capacity`）标签页（对应 CLI 命令 `node bin/d1-anon-comments.mjs budget`），可以按日均浏览量、滚动加载率、每日新评论数、点赞频次和 Cron 间隔对比免费额度消耗。在默认模拟的 **65,000 PV/天、60% 滚动到达率**（`V = 39,000` 次组件加载）场景下，未合并的 `3V` 方案一天消耗 `117,431` 次 Worker 请求，直接撞穿 10 万次免费墙，且无复合索引扫表会导致 D1 行读取超过 `4,329` 万行（上限 `500` 万）；而 `1V` 批处理加三个复合索引只占请求额度的 `39.43%`（`39,431` 次）和读取额度的 `29.27%`（`146` 万行）。
 
 ![Cloudflare 免费额度测算器，并排对比 1V 批处理与 3V 朴素方案在 65k PV 突发流量下的每日请求与行读取百分比](./screenshots/capacity-calculator.webp)
 *容量测算对比：绿色条为 `1V` 批处理与复合索引方案（安全落在免费额度内），红色条为未合并的 `3V` 方案（请求数与行读取双双超限）。*
@@ -98,7 +98,7 @@ flowchart LR
 
 ## 当前状态与明确不做的边界
 
-`v1.1.0` 已在 Node 24 与 GitHub Actions CI 下跑通全部类型检查、基于 `node:sqlite` 真实执行 `migrations/0001_init.sql` 与全双语 UI 一致性检查的 `17` 项单元与端到端契约测试（含 `EXPLAIN QUERY PLAN` 索引命中验证），以及静态交互工作台构建；后续 Astro 生态集成与分发路线统一记录在 [Issue #1](https://github.com/Liyuk/d1-anon-comments/issues/1)。
+`v1.2.0` 已在 Node 24 与 GitHub Actions CI 下跑通全部类型检查、基于 `node:sqlite` 真实执行 `migrations/0001_init.sql` 与全双语 UI 一致性检查的 `17` 项单元与端到端契约测试（含 `EXPLAIN QUERY PLAN` 索引命中验证）、`npm pack --dry-run` 干净打包校验以及静态交互工作坊构建，并补齐了 `CONTRIBUTING.md`、`SECURITY.md` 与 GitHub Issue 模板；后续 Astro 生态集成与分发路线统一记录在 [Issue #1](https://github.com/Liyuk/d1-anon-comments/issues/1)。
 
 需要先把边界说清楚：
 

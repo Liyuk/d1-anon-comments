@@ -3,9 +3,9 @@
 **Zero-login, moderation-first comments & likes for static sites on Cloudflare Workers + D1.**
 
 [![CI](https://github.com/Liyuk/d1-anon-comments/actions/workflows/ci.yml/badge.svg)](https://github.com/Liyuk/d1-anon-comments/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-d95b16.svg)](./LICENSE)
 
-[Live Interactive Workbench & Capacity Calculator (Seed = 20261214)](https://liyuk.github.io/d1-anon-comments/) · [简体中文](./README.zh-CN.md) · [Competitive Landscape](./docs/COMPETITIVE_LANDSCAPE.md) · [Project Story (中文草稿)](./docs/PROJECT_STORY.md)
+[Live Cloudflare Edge Workshop & Capacity Calculator](https://liyuk.github.io/d1-anon-comments/) · [简体中文](./README.zh-CN.md) · [Competitive Landscape](./docs/COMPETITIVE_LANDSCAPE.md) · [Project Story (中文草稿)](./docs/PROJECT_STORY.md)
 
 ---
 
@@ -22,21 +22,21 @@ Meanwhile, **Cusdis** (`djyde/cusdis`, 2,773 stars)—long the simplest tiny emb
 - **Moderation-first (`pending` → `approved`)** with orphan-safe deletion: `ON DELETE CASCADE`, `AFTER DELETE` polymorphic like cleanup, `[deleted]` parent tombstoning when approved replies exist, and atomic `env.DB.batch` cascade purge.
 - **Single-request `1V` initial load** (`R = 1V + C + L + O`): `GET /api/comments` bundles roots, 2-level replies, total approved count, article likes, and comment likes into **one `env.DB.batch([...])` call** and emits `d1-anon:hydrated` so standalone `<d1-article-like>` buttons cost zero extra reads. (Crucial because Cloudflare Workers Free counts **Cache API hits** toward the 100k req/day cap.)
 - **Bilingual canonical `article_key`:** shared `normalizeArticleKey(path, locales)` strips origin, query/hash, trailing-slash drift, and locale prefixes (`/en/...` → `/...`) across frontend, API, and Giscus migrations.
-- **Split mail transports:** `OwnerAlertTransport` works at `$0` via Cloudflare's native `send_email` binding (owner-only per `E_RECIPIENT_PLAN_RESTRICTED`), while `ReaderReplyTransport` (`none | resend | mailchannels | webhook`) is strictly optional and auto-hides the opt-in email field when `none`.
+- **Split mail & webhook transports:** `OwnerAlertTransport` works at `$0` via Cloudflare's native `send_email` binding (owner-only per `E_RECIPIENT_PLAN_RESTRICTED`), while `ReaderReplyTransport` (`none | resend | mailchannels | webhook`) is strictly optional and auto-hides the opt-in email field when `none`.
 - **In-memory D1 test adapter (`node:sqlite`):** runs real SQLite migrations, triggers, foreign keys, `EXPLAIN QUERY PLAN` composite-index verification, and `db.batch()` semantics cleanly under `node --test` without a Cloudflare account.
 
 ---
 
-## Screenshots (Live Workbench, `v1.1.0` · Seed = 20261214)
+## Screenshots (Cloudflare Edge Workshop, `v1.2.0`)
 
-![Interactive Workbench Hero View (EN)](./docs/screenshots/hero.png)
-*English workbench (`?lang=en`): 3-second product onboarding banner, 3-step deploy cheat sheet (`wrangler d1 migrations apply`, Cloudflare Pages Function, `<AnonComments />`), architectural cross-link to `comment-101-engine`, `<d1-anon-comments>` + `<d1-article-like>`, and front-and-center Owner Moderation summary (`Developer SQL & Batch Telemetry` moved to its own tab).*
+![Cloudflare Edge Workshop & Realistic Blog Embed (EN)](./docs/screenshots/hero.png)
+*English workshop (`?lang=en`): warm stone paper (`#FAFAF9`) + Cloudflare tangerine (`#D95B16`) visual identity framing a realistic Astro blog post with `<d1-article-like>` + `<d1-anon-comments>`, paired with the 1-click **Deploy Guide** modal trigger, **Moderation Drawer**, **Reply Transport** (`Resend` / `Webhook` / `None`), and **Salted-IP Rate Limit Probe**.*
 
-![Interactive Workbench Hero View (ZH)](./docs/screenshots/hero-zh.png)
-*Chinese workbench (`?lang=zh` / `中文` toggle): 100% pure Chinese UI chrome across onboarding, widget, moderation drawer, capacity calculator, and developer telemetry.*
+![Cloudflare Edge Workshop & Realistic Blog Embed (ZH)](./docs/screenshots/hero-zh.png)
+*Chinese workshop (`?lang=zh` / `中文` toggle): 100% pure Chinese UI chrome across the blog embed, **接入我的博客** deploy guide, moderation queue, salted-IP probe, capacity calculator, and SQL trace.*
 
 ![Owner Moderation Drawer and Mail Inspector](./docs/screenshots/moderation-drawer.png)
-*Owner Moderation Drawer displaying pending items, `OwnerAlertTransport` (`send_email`), `ReaderReplyTransport` queue (`reply_notices`), HMAC-SHA256 unsubscribe URL, and batch SQL trace.*
+*Owner Moderation Drawer displaying pending items, `OwnerAlertTransport` (`send_email`), `ReaderReplyTransport` queue (`reply_notices`, supporting both email and webhook JSON payload previews), HMAC-SHA256 unsubscribe URL, and batch SQL trace.*
 
 ![Cloudflare Free-Tier Capacity Calculator](./docs/screenshots/capacity-calculator.png)
 *Interactive Free-Tier Capacity Calculator contrasting `1V` batched reads (`39.43%` of 100k Worker req/day) against `3V` naive unbatched reads (`117.43%` over quota) during a `65k PV/day` spike.*
@@ -65,24 +65,27 @@ flowchart LR
 ```bash
 npm ci
 npm run typecheck
+npm run build
 npm test
 npm run build:demo
+npm pack --dry-run
 ```
 
-### 2. Deploy Worker & D1 Schema
+### 2. Deploy Worker & D1 Schema (or Copy from the Live Deploy Guide Modal)
 
-1. Copy [`packages/astro/wrangler.jsonc.example`](./packages/astro/wrangler.jsonc.example) to `wrangler.jsonc` and bind your D1 `database_id`.
-2. Apply [`migrations/0001_init.sql`](./migrations/0001_init.sql):
+1. Create your D1 database and apply [`migrations/0001_init.sql`](./migrations/0001_init.sql):
    ```bash
+   npx wrangler d1 create d1_anon_comments
    npx wrangler d1 migrations apply d1_anon_comments --remote
    ```
-3. Configure secrets:
+2. Add the D1 binding to `wrangler.toml` (or copy [`packages/astro/wrangler.jsonc.example`](./packages/astro/wrangler.jsonc.example) to `wrangler.jsonc` for JSONC).
+3. Configure Wrangler secrets (`IP_SALT` is also accepted as an alias for `IP_HASH_SALT`):
    ```bash
-   npx wrangler secret put IP_HASH_SALT
    npx wrangler secret put ADMIN_TOKEN
+   npx wrangler secret put IP_HASH_SALT
    npx wrangler secret put UNSUBSCRIBE_SECRET
    ```
-4. Mount [`packages/astro/AnonComments.astro`](./packages/astro/AnonComments.astro) (in `output: 'static'` builds) or `<d1-anon-comments>` from [`packages/web/d1-anon-comments.ts`](./packages/web/d1-anon-comments.ts) in any static site.
+4. Drop [`packages/astro/AnonComments.astro`](./packages/astro/AnonComments.astro) (`d1-anon-comments/astro`) into `astro-fourfold` or any `output: 'static'` Astro layout via `<Comments slug={slug} />`, or mount `<d1-anon-comments>` from `d1-anon-comments/web`.
 
 ### 3. CLI Utilities
 
@@ -112,14 +115,11 @@ node bin/d1-anon-comments.mjs moderate approve --url https://comments.example.co
 
 ---
 
-## Roadmap & Astro Ecosystem Launch
+## Contributing, Security & Astro Ecosystem Launch
 
-Following the `v1.1.0` onboarding & bilingual UI release, distribution and ecosystem integration tasks are tracked in **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)**:
-
-- Submit to the official `astro.build/integrations` directory and `awesome-astro`.
-- Add an optional opt-in integration recipe for `Liyuk/astro-fourfold` users (`output: 'static'`).
-- Publish `@liyuk/d1-anon-comments` on npm and submit a Cloudflare Workers/D1 blog starter recipe.
-- Share in Astro Discord `#showcase` and Astro monthly showcase/newsletter, funneling template adopters to [`liyuk.com` FIELD NOTES](https://liyuk.com/).
+- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for architecture invariants and local verification commands. New adapters/transports can be proposed via the [Platform Adapter issue form](./.github/ISSUE_TEMPLATE/platform-adapter.yml).
+- **Security:** See [SECURITY.md](./SECURITY.md) for vulnerability reporting and built-in security boundaries.
+- **Astro Ecosystem Roadmap:** Tracked in **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)** (official `astro.build/integrations` listing, `Liyuk/astro-fourfold` static recipe, `@liyuk/d1-anon-comments` npm release, and `awesome-astro`).
 
 ---
 

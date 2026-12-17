@@ -3,9 +3,9 @@
 **面向静态博客的 Cloudflare Workers + D1 零登录、审核优先匿名评论与点赞套件。**
 
 [![CI](https://github.com/Liyuk/d1-anon-comments/actions/workflows/ci.yml/badge.svg)](https://github.com/Liyuk/d1-anon-comments/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-d95b16.svg)](./LICENSE)
 
-[在线交互式工作台与免费额度测算器（Seed = 20261214）](https://liyuk.github.io/d1-anon-comments/) · [English](./README.md) · [竞品调研与差异化分析](./docs/COMPETITIVE_LANDSCAPE.md) · [项目故事草稿](./docs/PROJECT_STORY.md)
+[在线 Cloudflare 边缘工作坊与免费额度测算器](https://liyuk.github.io/d1-anon-comments/) · [English](./README.md) · [竞品调研与差异化分析](./docs/COMPETITIVE_LANDSCAPE.md) · [项目故事草稿](./docs/PROJECT_STORY.md)
 
 ---
 
@@ -22,21 +22,21 @@
 - **先审后发（`pending` → `approved`）与零孤儿删除**：外键 `ON DELETE CASCADE` + `AFTER DELETE` 清理多态 `likes`，当已审核父评论下存在已审核回复时默认转为 `[deleted]` 墓碑保留上下文，并支持 `cascade=true` 原子批处理清理。
 - **单请求 `1V` 合并加载（`R = 1V + C + L + O`）**：`GET /api/comments` 在 **1 次 `env.DB.batch([...])`** 里完成主评论分页、2 层回复、已审核总数、文章赞数和评论赞数读取，并通过 `d1-anon:hydrated` 同步给独立的 `<d1-article-like>` 按钮（因为 Cloudflare Workers Free 对 **Cache API 命中同样计入 10 万次/天额度**）。
 - **中英文统一 `article_key`**：前后端与 Giscus 迁移脚本共用 `normalizeArticleKey(path, locales)`，消除尾部斜杠与 `/en/` 前缀导致的讨论分裂。
-- **拆分站主与读者邮件通道**：针对 Cloudflare Workers Free `send_email` 只能发往已验证站主邮箱（`E_RECIPIENT_PLAN_RESTRICTED`）的约束，拆出 `$0` 的 `OwnerAlertTransport` 与可选的 `ReaderReplyTransport`（支持 `none | resend | mailchannels | webhook`；当为 `none` 时前端自动隐藏回复邮箱勾选框）。
+- **拆分站主与读者通知通道**：针对 Cloudflare Workers Free `send_email` 只能发往已验证站主邮箱（`E_RECIPIENT_PLAN_RESTRICTED`）的约束，拆出 `$0` 的 `OwnerAlertTransport` 与可选的 `ReaderReplyTransport`（支持 `none | resend | mailchannels | webhook`；当为 `none` 时前端自动隐藏回复邮箱勾选框）。
 - **基于 `node:sqlite` 的内存 D1 适配器**：无需 Cloudflare 账号即可在 `node --test` 中运行真实 SQLite 迁移、触发器、复合索引 `EXPLAIN QUERY PLAN` 检查与 `db.batch()` 事务测试。
 
 ---
 
-## 交互工作台截图（`v1.1.0` · Seed = 20261214）
+## 交互工作坊截图（`v1.2.0`）
 
-![交互工作台中文主视图](./docs/screenshots/hero-zh.png)
-*中文工作台（`?lang=zh` / 顶部「中文」切换）：3 秒产品价值横幅、三步部署速查卡、`comment-101-engine` 架构交叉链接、`<d1-anon-comments>` + `<d1-article-like>` 互动区与前端居中的「站主审核」入口（底层 SQL 遥测移至独立开发者标签页）。*
+![Cloudflare 边缘工作坊中文主视图](./docs/screenshots/hero-zh.png)
+*中文工作坊（`?lang=zh` / 顶部「中文」切换）：温润石纸底色（`#FAFAF9`）+ Cloudflare 橙（`#D95B16`）高对比视觉风格，以真实博客文章嵌入预览呈现 `<d1-article-like>` 与 `<d1-anon-comments>`，配合一键复制**接入我的博客**部署指南弹窗、**站主审核抽屉**、**读者通知通道**（`Resend` / `Webhook` / `关闭`）与**加盐 IP 限流探针**。*
 
-![交互工作台英文主视图](./docs/screenshots/hero.png)
-*英文工作台（`?lang=en`）：全量英文界面与组件文案，零中英混杂。*
+![Cloudflare 边缘工作坊英文主视图](./docs/screenshots/hero.png)
+*英文工作坊（`?lang=en`）：全量英文界面与组件文案，零中英混杂。*
 
 ![站主审核抽屉与邮件退订检查器](./docs/screenshots/moderation-drawer.png)
-*站主审核抽屉：待审队列操作、`$0` `send_email` 站主提醒、D1 触发器生成的 `reply_notices` 队列、带 HMAC-SHA256 退订链接的回复邮件预览与实时 SQL 追踪。*
+*站主审核抽屉：待审队列操作、`$0` `send_email` 站主提醒、D1 触发器生成的 `reply_notices` 队列（同时支持邮件与 Webhook JSON 载荷预览）、带 HMAC-SHA256 退订链接的回复通知与实时 SQL 追踪。*
 
 ![Cloudflare 免费额度测算器](./docs/screenshots/capacity-calculator.png)
 *Cloudflare Free-Tier 容量测算器：模拟日均 `65,000 PV` 突发流量时，`1V` 批量读取占 10 万每日限额的 `39.43%`，而未合并的 `3V` 方案已达 `117.43%` 超限告警。*
@@ -48,8 +48,10 @@
 ```bash
 npm ci
 npm run typecheck
+npm run build
 npm test
 npm run build:demo
+npm pack --dry-run
 
 # 测算 Cloudflare 免费额度（1V vs 3V）
 node bin/d1-anon-comments.mjs budget --pv 65000 --load-rate 0.6 --comments 25 --likes 90
@@ -58,7 +60,7 @@ node bin/d1-anon-comments.mjs budget --pv 65000 --load-rate 0.6 --comments 25 --
 node bin/d1-anon-comments.mjs migrate:giscus --input giscus-export.json --out seed-giscus.sql
 ```
 
-静态 Astro 站点可直接使用 [`packages/astro/AnonComments.astro`](./packages/astro/AnonComments.astro)（兼容 `output: 'static'`），Worker 部署配置参考 [`packages/astro/wrangler.jsonc.example`](./packages/astro/wrangler.jsonc.example)。
+静态 Astro 站点（包括 `astro-fourfold`）可直接引入 [`packages/astro/AnonComments.astro`](./packages/astro/AnonComments.astro)（`d1-anon-comments/astro`，保持 `output: 'static'` 纯静态构建）并通过 `<Comments slug={slug} />` 挂载；Worker 部署配置参考 [`packages/astro/wrangler.jsonc.example`](./packages/astro/wrangler.jsonc.example) 或直接打开在线工作坊的「接入我的博客」弹窗一键复制 4 步命令。
 
 ---
 
@@ -74,14 +76,11 @@ node bin/d1-anon-comments.mjs migrate:giscus --input giscus-export.json --out se
 
 ---
 
-## 路线图与 Astro 生态推广计划
+## 开源协作、安全与 Astro 生态推广计划
 
-`v1.1.0` 完成 3 秒首屏引导与全双语界面升级后，Astro 生态分发与推广任务统一追踪于 **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)**：
-
-- 提交至 `astro.build/integrations` 官方集成目录与 `awesome-astro` 列表。
-- 为 `Liyuk/astro-fourfold` 用户提供可选接入指南（保持 `output: 'static'` 纯静态构建）。
-- 在 npm 发布 `@liyuk/d1-anon-comments`，并提交 Cloudflare Workers/D1 博客启动模板配方。
-- 在 Astro Discord `#showcase` 与 Astro 月度社区简报分享，将模板使用者引导至 [`liyuk.com` FIELD NOTES](https://liyuk.com/) 订阅与架构咨询。
+- **参与贡献：** 架构约束与本地验证命令见 [CONTRIBUTING.md](./CONTRIBUTING.md)，可通过 [Platform Adapter Issue 表单](./.github/ISSUE_TEMPLATE/platform-adapter.yml) 提交新静态框架适配器或通知通道建议。
+- **安全政策：** 漏洞私密披露流程与内置安全边界见 [SECURITY.md](./SECURITY.md)。
+- **Astro 生态分发路线：** 统一追踪于 **[Issue #1 — Distribution & Promotion Playbook: Astro Ecosystem Launch](https://github.com/Liyuk/d1-anon-comments/issues/1)**（提交 `astro.build/integrations` 目录、`Liyuk/astro-fourfold` 纯静态接入配方、npm 发布与 `awesome-astro`）。
 
 ---
 

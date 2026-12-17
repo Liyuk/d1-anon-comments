@@ -595,7 +595,7 @@ export async function handleWorkerRequest(
     }
 
     // Salted IP-hash rate limit (5 comments/hour)
-    const ipHash = await saltedIpHash(remoteIp, env.IP_HASH_SALT);
+    const ipHash = await saltedIpHash(remoteIp, env.IP_HASH_SALT || env.IP_SALT || '');
     const rate = await checkAndConsumeRateLimit(env.DB, 'comment', ipHash, nowEpochSec);
     if (!rate.allowed) {
       return jsonResponse(
@@ -788,7 +788,7 @@ export async function handleWorkerRequest(
       return jsonResponse({ error: 'Invalid visitorToken.' }, 400, request, env);
     }
 
-    const ipHash = await saltedIpHash(getClientIp(request), env.IP_HASH_SALT);
+    const ipHash = await saltedIpHash(getClientIp(request), env.IP_HASH_SALT || env.IP_SALT || '');
     const rate = await checkAndConsumeRateLimit(env.DB, 'like', ipHash, nowEpochSec);
     if (!rate.allowed) {
       return jsonResponse(

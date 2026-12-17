@@ -139,6 +139,9 @@ class BrowserD1Simulator {
         }
         return { used, limit };
     }
+    resetRateLimits() {
+        this.rateBuckets.clear();
+    }
     async handleFetch(input, init) {
         const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         const parsedUrl = new URL(rawUrl, 'https://demo.d1-anon-comments.invalid');
@@ -485,10 +488,12 @@ export function initWorkbench() {
     const tabParam = params.get('tab');
     let activeTab = tabParam === 'capacity' ? 'capacity' : tabParam === 'telemetry' ? 'telemetry' : 'thread';
     let drawerOpen = params.get('drawer') === 'moderation';
+    let deployModalOpen = params.get('deploy') === '1';
     let modFilter = 'pending';
     const routeParam = params.get('route');
     let activeRoute = routeParam === 'en' ? 'en' : routeParam === 'zh' ? 'zh' : uiLang;
     let theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+    let rateProbeStatus = null;
     const widget = getEl('live-comment-widget');
     const articleLikeEl = getEl('live-article-like');
     widget.fetchImpl = (input, init) => sim.handleFetch(input, init);
@@ -498,6 +503,11 @@ export function initWorkbench() {
     const panelThread = getEl('panel-thread');
     const panelCapacity = getEl('panel-capacity');
     const panelTelemetry = getEl('panel-telemetry');
+    const openDeployBtn = getEl('open-deploy-btn');
+    const heroDeployBtn = getEl('hero-deploy-btn');
+    const panelDeployBtn = getEl('panel-deploy-btn');
+    const deployOverlay = getEl('deploy-modal-overlay');
+    const deployCloseBtn = getEl('close-deploy-btn');
     const drawerBtn = getEl('open-moderation-btn');
     const heroModerationBtn = getEl('hero-moderation-btn');
     const panelModerationBtn = getEl('panel-moderation-btn');
@@ -510,8 +520,10 @@ export function initWorkbench() {
     const langBtnZh = getEl('lang-btn-zh');
     const routeToggleBtn = getEl('route-toggle-btn');
     const mailProviderToggleBtn = getEl('mail-toggle-btn');
+    const rateLimitTestBtn = getEl('rate-limit-test-btn');
+    const rateLimitResetBtn = getEl('rate-limit-reset-btn');
     const themeToggleBtn = getEl('theme-toggle-btn');
-    const resetSeedBtn = getEl('reset-seed-btn');
+    const resetDemoBtn = getEl('reset-demo-btn');
     // Capacity calculator inputs (default to 65k PV x 60% scroll -> 1V safe vs 3V over 100k limit!)
     const capInputs = {
         dailyPageviews: 65_000,
@@ -539,6 +551,12 @@ export function initWorkbench() {
             else {
                 nextUrl.searchParams.delete('drawer');
             }
+            if (deployModalOpen) {
+                nextUrl.searchParams.set('deploy', '1');
+            }
+            else {
+                nextUrl.searchParams.delete('deploy');
+            }
             if (theme === 'dark') {
                 nextUrl.searchParams.set('theme', 'dark');
             }
@@ -556,11 +574,12 @@ export function initWorkbench() {
         document.documentElement.lang = copy.htmlLang;
         document.title = copy.pageTitle;
         getEl('brand-title').textContent = copy.brandTitle;
-        getEl('seed-pill').textContent = copy.seedPill;
+        getEl('version-pill').textContent = copy.versionPill;
         getEl('nav-tabs').setAttribute('aria-label', copy.navAria);
         tabThreadBtn.textContent = copy.tabThread;
         tabCapacityBtn.textContent = copy.tabCapacity;
         tabTelemetryBtn.textContent = copy.tabTelemetry;
+        openDeployBtn.textContent = copy.openDeployBtn;
         getEl('open-moderation-label').textContent = copy.openModerationBtn;
         getEl('lang-switch-group').setAttribute('aria-label', copy.langSwitchAria);
         langBtnEn.textContent = copy.langBtnEnLabel;
@@ -573,6 +592,7 @@ export function initWorkbench() {
         getEl('hero-eyebrow').textContent = copy.heroEyebrow;
         getEl('hero-headline').textContent = copy.heroHeadline;
         getEl('hero-subheadline').textContent = copy.heroSubheadline;
+        heroDeployBtn.textContent = copy.heroDeployCta;
         getEl('hero-moderation-label').textContent = copy.heroModerationCta;
         heroCapacityBtn.textContent = copy.heroCapacityCta;
         heroTelemetryBtn.textContent = copy.heroTelemetryCta;
@@ -586,19 +606,32 @@ export function initWorkbench() {
         getEl('cross-link-prefix').textContent = copy.crossLinkPrefix;
         getEl('cross-link-name').textContent = copy.crossLinkName;
         getEl('cross-link-suffix').textContent = copy.crossLinkSuffix;
-        // Post preview + Widget
-        getEl('post-eyebrow').textContent = copy.postEyebrow;
+        // Realistic Blog Embed + Widget
+        getEl('blog-masthead-site').textContent = copy.blogMastheadSite;
+        getEl('blog-masthead-section').textContent = copy.blogMastheadSection;
+        getEl('blog-meta-author').textContent = copy.blogMetaAuthor;
+        getEl('blog-meta-date').textContent = copy.blogMetaDate;
+        getEl('blog-meta-read-time').textContent = copy.blogMetaReadTime;
         getEl('demo-post-title').textContent = copy.postTitle;
         getEl('demo-post-subtitle').textContent = copy.postSubtitle;
+        getEl('demo-post-p1').textContent = copy.postExcerptP1;
+        getEl('demo-post-p2').textContent = copy.postExcerptP2;
+        getEl('discussion-divider-label').textContent = copy.discussionDivider;
         getEl('like-bar-lead').textContent = copy.likeBarLead;
-        // Right column: Owner Moderation & Controls
+        // Right column: Cloudflare D1 Workshop & Moderation
         getEl('controls-card').setAttribute('aria-label', copy.controlsAria);
         getEl('controls-title').textContent = copy.controlsTitle;
+        getEl('deploy-card-title').textContent = copy.deployCardTitle;
+        getEl('deploy-card-desc').textContent = copy.deployCardDesc;
+        panelDeployBtn.textContent = copy.deployCardBtn;
         getEl('mod-box-title').textContent = copy.modBoxTitle;
         getEl('panel-moderation-label').textContent = copy.modBoxBtn;
         getEl('route-control-title').textContent = copy.routeControlTitle;
         getEl('canonical-key-label').textContent = copy.canonicalKeyLabel;
         getEl('mail-control-title').textContent = copy.mailControlTitle;
+        getEl('rate-limit-title').textContent = copy.rateLimitTitle;
+        rateLimitTestBtn.textContent = copy.rateLimitTestBtn;
+        rateLimitResetBtn.textContent = copy.rateLimitResetBtn;
         getEl('guarantees-title').textContent = copy.guaranteesTitle;
         const gList = getEl('guarantees-list');
         gList.replaceChildren();
@@ -608,6 +641,26 @@ export function initWorkbench() {
             gList.appendChild(li);
         }
         inspectTelemetryBtn.textContent = copy.inspectTelemetryBtn;
+        // Deploy Guide Modal
+        getEl('deploy-modal-panel').setAttribute('aria-label', copy.deployModalAria);
+        getEl('deploy-modal-title').textContent = copy.deployModalTitle;
+        getEl('deploy-modal-subtitle').textContent = copy.deployModalSubtitle;
+        deployCloseBtn.textContent = copy.deployModalClose;
+        getEl('deploy-modal-footer-note').textContent = copy.deployModalFooterNote;
+        copy.deploySteps.forEach((step, idx) => {
+            const n = idx + 1;
+            getEl(`deploy-step-${n}-badge`).textContent = step.stepNumber;
+            getEl(`deploy-step-${n}-title`).textContent = step.title;
+            getEl(`deploy-step-${n}-summary`).textContent = step.summary;
+            getEl(`deploy-step-${n}-code`).textContent = step.code;
+            const copyBtn = getEl(`deploy-copy-${n}`);
+            if (copyBtn.dataset.copied !== '1') {
+                copyBtn.textContent = copy.deployCopyBtn;
+            }
+            else {
+                copyBtn.textContent = copy.deployCopiedBtn;
+            }
+        });
         // Capacity Calculator static labels
         getEl('cap-lbl-effective-v').textContent = copy.capEffectiveVLabel;
         getEl('cap-lbl-saved-req').textContent = copy.capSavedReqLabel;
@@ -661,7 +714,7 @@ export function initWorkbench() {
         getEl('filter-pending-btn').textContent = copy.filterPending;
         getEl('filter-approved-btn').textContent = copy.filterApproved;
         getEl('filter-all-btn').textContent = copy.filterAll;
-        resetSeedBtn.textContent = copy.resetSeed;
+        resetDemoBtn.textContent = copy.resetDemo;
         getEl('drawer-queue-title').textContent = copy.queueTitle;
         getEl('drawer-mail-title').textContent = copy.mailInspectorTitle;
         getEl('drawer-telemetry-title').textContent = copy.drawerTelemetryTitle;
@@ -672,9 +725,29 @@ export function initWorkbench() {
         document.documentElement.setAttribute('data-theme', theme);
         themeToggleBtn.textContent = theme === 'dark' ? copy.themeDark : copy.themeLight;
         mailProviderToggleBtn.textContent =
-            sim.readerMailProvider === 'none' ? copy.mailToggleNone : copy.mailToggleResend;
+            sim.readerMailProvider === 'none'
+                ? copy.mailToggleNone
+                : sim.readerMailProvider === 'webhook'
+                    ? copy.mailToggleWebhook
+                    : copy.mailToggleResend;
         getEl('mail-control-hint').textContent =
-            sim.readerMailProvider === 'none' ? copy.mailHintNone : copy.mailHintResend;
+            sim.readerMailProvider === 'none'
+                ? copy.mailHintNone
+                : sim.readerMailProvider === 'webhook'
+                    ? copy.mailHintWebhook
+                    : copy.mailHintResend;
+        const cRate = sim.getRateStatus('comment');
+        const lRate = sim.getRateStatus('like');
+        getEl('rate-limit-desc').textContent = copy.rateLimitDesc(cRate.used, cRate.limit, lRate.used, lRate.limit);
+        const rateStatusEl = getEl('rate-limit-status');
+        if (rateProbeStatus?.blocked) {
+            rateStatusEl.textContent = copy.rateLimitStatusBlocked(rateProbeStatus.statusCode, rateProbeStatus.message);
+            rateStatusEl.className = 'rate-probe-status is-blocked';
+        }
+        else {
+            rateStatusEl.textContent = copy.rateLimitStatusIdle;
+            rateStatusEl.className = 'rate-probe-status';
+        }
         const seed = createDemoSeedData();
         const currentInputPath = activeRoute === 'en' ? seed.enPath : seed.zhPath;
         const normalized = normalizeArticleKey(currentInputPath, ['en']);
@@ -733,6 +806,8 @@ export function initWorkbench() {
         panelTelemetry.hidden = activeTab !== 'telemetry';
         drawerOverlay.hidden = !drawerOpen;
         drawerOverlay.setAttribute('aria-hidden', drawerOpen ? 'false' : 'true');
+        deployOverlay.hidden = !deployModalOpen;
+        deployOverlay.setAttribute('aria-hidden', deployModalOpen ? 'false' : 'true');
     }
     function renderTelemetryAndStats() {
         const copy = WORKBENCH_COPY[uiLang];
@@ -949,10 +1024,18 @@ export function initWorkbench() {
                 card.className = 'mail-preview-card';
                 const top = document.createElement('div');
                 top.className = 'mail-preview-title';
-                top.textContent = copy.noticeCardTitle(notice.id, copy.noticeStatusLabel(notice.status), maskEmail(notice.recipientEmail));
+                const providerLabel = sim.readerMailProvider === 'webhook'
+                    ? 'webhook'
+                    : sim.readerMailProvider === 'none'
+                        ? 'none'
+                        : 'resend';
+                top.textContent = copy.noticeCardTitle(notice.id, copy.noticeStatusLabel(notice.status), maskEmail(notice.recipientEmail), providerLabel);
                 const pre = document.createElement('pre');
                 pre.className = 'mail-pre';
-                pre.textContent = copy.noticeMailText(notice.recipientEmail, notice.articleKey, notice.replierNickname, notice.replyBody, notice.unsubscribeUrl);
+                pre.textContent =
+                    sim.readerMailProvider === 'webhook'
+                        ? copy.noticeWebhookText(notice.recipientEmail, notice.articleKey, notice.replierNickname, notice.replyBody, notice.unsubscribeUrl)
+                        : copy.noticeMailText(notice.recipientEmail, notice.articleKey, notice.replierNickname, notice.replyBody, notice.unsubscribeUrl);
                 card.append(top, pre);
                 const targetComment = sim.comments.find((c) => c.id === notice.targetCommentId);
                 if (targetComment?.notificationEmail) {
@@ -1045,9 +1128,40 @@ export function initWorkbench() {
         syncUrlState();
     };
     const openDrawer = () => {
+        deployModalOpen = false;
         drawerOpen = true;
         renderAll();
     };
+    const openDeployModal = () => {
+        drawerOpen = false;
+        deployModalOpen = true;
+        syncTopUi();
+        syncUrlState();
+    };
+    const closeDeployModal = () => {
+        deployModalOpen = false;
+        syncTopUi();
+        syncUrlState();
+    };
+    async function copySnippet(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(text);
+                return;
+            }
+            catch {
+                // Fallback below
+            }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+    }
     // Bind controls
     tabThreadBtn.addEventListener('click', () => switchTab('thread'));
     tabCapacityBtn.addEventListener('click', () => switchTab('capacity'));
@@ -1055,6 +1169,33 @@ export function initWorkbench() {
     heroCapacityBtn.addEventListener('click', () => switchTab('capacity'));
     heroTelemetryBtn.addEventListener('click', () => switchTab('telemetry'));
     inspectTelemetryBtn.addEventListener('click', () => switchTab('telemetry'));
+    openDeployBtn.addEventListener('click', openDeployModal);
+    heroDeployBtn.addEventListener('click', openDeployModal);
+    panelDeployBtn.addEventListener('click', openDeployModal);
+    deployCloseBtn.addEventListener('click', closeDeployModal);
+    deployOverlay.addEventListener('click', (e) => {
+        if (e.target === deployOverlay) {
+            closeDeployModal();
+        }
+    });
+    document.querySelectorAll('[data-deploy-copy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const idx = btn.dataset.deployCopy;
+            if (!idx)
+                return;
+            const codeEl = document.getElementById(`deploy-step-${idx}-code`);
+            if (!codeEl)
+                return;
+            void copySnippet(codeEl.textContent ?? '').then(() => {
+                btn.dataset.copied = '1';
+                btn.textContent = WORKBENCH_COPY[uiLang].deployCopiedBtn;
+                window.setTimeout(() => {
+                    btn.dataset.copied = '0';
+                    btn.textContent = WORKBENCH_COPY[uiLang].deployCopyBtn;
+                }, 1800);
+            });
+        });
+    });
     drawerBtn.addEventListener('click', openDrawer);
     heroModerationBtn.addEventListener('click', openDrawer);
     panelModerationBtn.addEventListener('click', openDrawer);
@@ -1068,6 +1209,17 @@ export function initWorkbench() {
             drawerOpen = false;
             syncTopUi();
             syncUrlState();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (deployModalOpen)
+                closeDeployModal();
+            if (drawerOpen) {
+                drawerOpen = false;
+                syncTopUi();
+                syncUrlState();
+            }
         }
     });
     document.querySelectorAll('[data-mod-filter]').forEach((btn) => {
@@ -1093,23 +1245,69 @@ export function initWorkbench() {
         syncTopUi();
     });
     mailProviderToggleBtn.addEventListener('click', () => {
-        sim.readerMailProvider = sim.readerMailProvider === 'none' ? 'resend' : 'none';
+        sim.readerMailProvider =
+            sim.readerMailProvider === 'resend'
+                ? 'webhook'
+                : sim.readerMailProvider === 'webhook'
+                    ? 'none'
+                    : 'resend';
         syncTopUi();
         renderModerationDrawer();
         void widget.loadThread();
+    });
+    rateLimitTestBtn.addEventListener('click', () => {
+        void (async () => {
+            const seed = createDemoSeedData();
+            const targetPath = activeRoute === 'en' ? seed.enPath : seed.zhPath;
+            let lastRes = null;
+            for (let i = 0; i < COMMENT_RATE_LIMIT_PER_HOUR + 1; i += 1) {
+                lastRes = await sim.handleFetch('/api/comments', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        articleKey: targetPath,
+                        nickname: `Rate Probe #${i + 1}`,
+                        body: `Salted-IP rate limit probe request #${i + 1}`,
+                        notifyOnReply: false,
+                    }),
+                });
+                if (lastRes.status === 429) {
+                    const payload = (await lastRes.json());
+                    rateProbeStatus = {
+                        blocked: true,
+                        statusCode: 429,
+                        message: payload.error ?? 'Rate limit exceeded: max 5 comments/hour.',
+                    };
+                    break;
+                }
+            }
+            renderAll();
+        })();
+    });
+    rateLimitResetBtn.addEventListener('click', () => {
+        sim.resetRateLimits();
+        rateProbeStatus = null;
+        renderAll();
     });
     themeToggleBtn.addEventListener('click', () => {
         theme = theme === 'light' ? 'dark' : 'light';
         syncTopUi();
         syncUrlState();
     });
-    resetSeedBtn.addEventListener('click', () => {
+    resetDemoBtn.addEventListener('click', () => {
         sim.reset();
+        rateProbeStatus = null;
         renderAll();
         void widget.loadThread();
     });
-    window.addEventListener('d1-anon:hydrated', () => renderTelemetryAndStats());
-    window.addEventListener('d1-anon:like-updated', () => renderTelemetryAndStats());
+    window.addEventListener('d1-anon:hydrated', () => {
+        syncTopUi();
+        renderTelemetryAndStats();
+    });
+    window.addEventListener('d1-anon:like-updated', () => {
+        syncTopUi();
+        renderTelemetryAndStats();
+    });
     widget.addEventListener('d1-anon:submitted', () => renderAll());
     // Wire Capacity Sliders
     const bindSlider = (sliderId, labelId, initial, format, apply) => {

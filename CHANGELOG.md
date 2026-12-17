@@ -2,6 +2,27 @@
 
 All notable changes to `d1-anon-comments` are documented in this file.
 
+## [1.2.0] - 2026-12-17
+
+### Changed
+- **Cloudflare Edge Workshop & Realistic Blog Embed (`docs/index.html`, `scripts/build-demo.mjs`, `packages/web/d1-anon-comments.ts`):**
+  - Replaced generic slate/teal styling with a distinct warm stone paper (`#FAFAF9`), Cloudflare tangerine (`#D95B16`), and crisp charcoal ink (`#18181B`) visual identity across both the workshop shell and `<d1-anon-comments>` / `<d1-article-like>` default tokens.
+  - Framed the primary workspace as a realistic static Astro blog post excerpt (`liyuk.com` masthead, reading metadata, article prose) flowing directly into the embedded `<d1-article-like>` and `<d1-anon-comments>` discussion stream, paired with the Cloudflare D1 workshop & moderation sidebar.
+  - Removed `Seed = 20261214` / `演示种子 20261214` and developer CDN clutter from the top header and drawer controls.
+- **Package Packaging & CLI Resolution (`package.json`, `bin/d1-anon-comments.mjs`):**
+  - Bumped version to `1.2.0`, added `"files"` (`bin/`, `dist/`, `packages/`, `migrations/`, `README.md`, `README.zh-CN.md`, `CHANGELOG.md`, `LICENSE`), mapped subpath `"exports"` to built `dist/` declarations/modules plus `"./astro"`, added `prepack` build hook, and updated `bin/d1-anon-comments.mjs` to resolve `src/cli.ts` in source checkouts or `dist/src/cli.js` in installed packages.
+- **Worker Secret Alias (`src/worker/types.ts`, `src/worker/routes.ts`, `src/worker/mail.ts`):**
+  - Accepted optional `IP_SALT` fallback alongside `IP_HASH_SALT` for salted SHA-256 IP hashing.
+
+### Added
+- **Copy-Ready "Deploy to Your Astro / Cloudflare Site" Modal (`src/demo/i18n.ts`, `src/demo/workbench.ts`):**
+  - Added bilingual EN/ZH modal (`Deploy Guide` / `接入我的博客`) with 1-click Copy buttons for: (1) `npx wrangler d1 create` + `migrations/0001_init.sql` execution, (2) `wrangler.toml` `[[d1_databases]]` binding, (3) `astro-fourfold` `<Comments slug={slug} />` static component snippet, and (4) `ADMIN_TOKEN` + `IP_HASH_SALT` / `IP_SALT` Wrangler secret commands.
+- **Interactive Salted-IP Rate Limit Probe & Webhook Payload Preview (`src/demo/workbench.ts`, `src/demo/i18n.ts`):**
+  - Added a 1-click **Test 429 Rate Limit** / **Reset Buckets** probe in the workshop sidebar to demonstrate the `5 comments/hour` salted SHA-256 bucket returning HTTP `429`.
+  - Extended Reply Notification Transport toggling (`Resend` / `Webhook` / `None`) with live JSON webhook payload previews inside the Moderation Drawer.
+- **Open-Source Governance Files (`CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/`):**
+  - Added `CONTRIBUTING.md`, `SECURITY.md`, and structured YAML issue templates (`platform-adapter.yml`, `bug-report.yml`, `config.yml`).
+
 ## [1.1.0] - 2026-12-14
 
 ### Changed

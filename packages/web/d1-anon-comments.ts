@@ -103,14 +103,14 @@ const COPY: Record<'en' | 'zh', CopyStrings> = {
 const WIDGET_STYLES = `
 :host {
   --d1-bg: #ffffff;
-  --d1-surface: #f8fafc;
-  --d1-surface-2: #f1f5f9;
-  --d1-text: #0f172a;
-  --d1-muted: #475569;
-  --d1-border: #e2e8f0;
-  --d1-accent: #0f766e;
+  --d1-surface: #fafaf9;
+  --d1-surface-2: #f5f5f4;
+  --d1-text: #18181b;
+  --d1-muted: #52525b;
+  --d1-border: #e7e5e4;
+  --d1-accent: #d95b16;
   --d1-accent-ink: #ffffff;
-  --d1-accent-soft: #ccfbf1;
+  --d1-accent-soft: #ffedd5;
   --d1-danger: #b91c1c;
   --d1-warn-bg: #fef3c7;
   --d1-warn-ink: #92400e;
@@ -122,15 +122,15 @@ const WIDGET_STYLES = `
   line-height: 1.55;
 }
 :host([data-resolved-theme="dark"]) {
-  --d1-bg: #0f172a;
-  --d1-surface: #1e293b;
-  --d1-surface-2: #273449;
-  --d1-text: #f1f5f9;
-  --d1-muted: #94a3b8;
-  --d1-border: #334155;
-  --d1-accent: #14b8a6;
-  --d1-accent-ink: #042f2e;
-  --d1-accent-soft: #134e4a;
+  --d1-bg: #1c1b1a;
+  --d1-surface: #262422;
+  --d1-surface-2: #2f2c29;
+  --d1-text: #f4f4f5;
+  --d1-muted: #a1a1aa;
+  --d1-border: #3f3b37;
+  --d1-accent: #f97316;
+  --d1-accent-ink: #ffffff;
+  --d1-accent-soft: #431407;
   --d1-danger: #f87171;
   --d1-warn-bg: #451a03;
   --d1-warn-ink: #fcd34d;
@@ -1128,9 +1128,9 @@ export class D1ArticleLikeElement extends HTMLElement {
         gap: 6px;
         padding: 6px 12px;
         border-radius: 999px;
-        border: 1px solid ${this.#liked ? 'var(--accent, #0f766e)' : 'var(--border, #cbd5e1)'};
-        background: ${this.#liked ? 'var(--accent-soft, #ccfbf1)' : 'var(--surface, #ffffff)'};
-        color: ${this.#liked ? 'var(--accent, #0f766e)' : 'var(--ink, #0f172a)'};
+        border: 1px solid ${this.#liked ? 'var(--accent, #d95b16)' : 'var(--border, #e7e5e4)'};
+        background: ${this.#liked ? 'var(--accent-soft, #ffedd5)' : 'var(--surface, #ffffff)'};
+        color: ${this.#liked ? 'var(--accent, #d95b16)' : 'var(--ink, #18181b)'};
         font: inherit;
         font-size: 0.875rem;
         font-weight: 600;

@@ -25,16 +25,20 @@ jobs:
       - name: Strict TypeScript typecheck (Node, Worker, and Web)
         run: npm run typecheck
 
+      - name: Build TypeScript package artifacts
+        run: npm run build
+
       - name: Run Node 24 test suite
         run: npm test
 
       - name: Rebuild deterministic demo workbench
         run: npm run build:demo
 
-      - name: Verify CLI and demo artifacts
+      - name: Verify CLI, npm tarball packaging, and demo artifacts
         run: |
           node bin/d1-anon-comments.mjs --help
           node bin/d1-anon-comments.mjs budget --pv 65000 --load-rate 0.6 --json > /dev/null
+          npm pack --dry-run > /dev/null
           test -f docs/index.html
           test -f docs/.nojekyll
           test -f docs/app/packages/web/d1-anon-comments.js
